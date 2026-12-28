@@ -41,3 +41,7 @@ log/
 .dev.vars.*
 
 deploy/*/private/
+
+# Local measurement and backup exports
+relaynest-*.json
+RelayNest.yaml

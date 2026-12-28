@@ -1,3 +1,4 @@
+import { handleCloud } from './cloud.js';
 import { parseEdges } from '../subscriptions/edges.js';
 import { mihomoProfile } from '../subscriptions/mihomo.js';
 // Adapted from cmliu/edgetunnel on 2026-12-28. See LICENSE and README.upstream.md.
@@ -53,6 +54,8 @@ async function handleAdmin({
     }
   }
   const hasKV = typeof env.KV?.get === 'function';
+  if (访问路径.startsWith('admin/cloud/'))
+    return handleCloud(request, env.KV, 访问路径.slice('admin/cloud/'.length), url, host);
   if (访问路径 === 'admin/status.json' || 访问路径 === 'admin/profile-url') {
     const available = Boolean(env.ADMIN && env.PROFILE_TOKEN?.length >= 32);
     if (访问路径 === 'admin/profile-url') {

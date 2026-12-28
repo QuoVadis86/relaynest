@@ -1,3 +1,4 @@
+import { activeDevice, deviceProfile } from './admin/devices.js';
 import { consoleAsset, consolePage } from './http/console.js';
 import { resolveIdentity } from './config/identity.js';
 import { serveProfiles } from './subscriptions/profiles.js';
@@ -41,6 +42,16 @@ export default {
       contentType = (request.headers.get('content-type') || '').toLowerCase();
     const { 管理员密码, 加密秘钥, userID, host, uuidRegex } = await resolveIdentity(env, url);
     const 访问路径 = url.pathname.slice(1).toLowerCase();
+    if (访问路径 === 'device') return deviceProfile({ request, url, env, host });
+    if (访问路径.startsWith('rn-device/')) {
+      if (!env.ADMIN || upgradeHeader !== 'websocket' || url.search)
+        return new Response(null, { status: 404 });
+      const device = await activeDevice(env.KV, 访问路径.slice('rn-device/'.length));
+      if (!device) return new Response(null, { status: 404 });
+      const options = await dialOptions(env, request);
+      const routing = await parseRouting(url, device.uuid, '');
+      return handleWebSocket(request, device.uuid, url, { ...routing, options, deviceOnly: true });
+    }
     if (访问路径 === 'profiles') return serveProfiles({ request, url, env, host, userID });
     setDebug(['1', 'true'].includes(env.DEBUG));
     const options = await dialOptions(env, request);

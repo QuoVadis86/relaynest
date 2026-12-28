@@ -1,9 +1,10 @@
+import { writeFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import { isIP } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { parseEdges, sampleEdges } from '../src/subscriptions/edges.js';
-import { summarize } from '../web/latency.js';
+import { summarize } from '../src/core/metrics.js';
 
 export function workerHost(raw) {
   const url = new URL(raw);
@@ -88,11 +89,13 @@ export async function compareEdges(host, ips, probe = probeEdge) {
   return Array.from(samples, ([ip, list]) => ({
     ip,
     ...summarize(list),
+    samples: list.map((s) => s.ms ?? null),
     colo: [...new Set(list.map((s) => s.colo).filter(Boolean))].join('/'),
   })).sort((a, b) => b.success - a.success || a.median - b.median);
 }
 
-async function main([raw, values]) {
+async function main([raw, ...args]) {
+  const values = args.find((v) => v !== '--report');
   if (!raw) throw Error('用法: npm run measure -- https://你的Worker域名 [逗号分隔的候选IP]');
   const host = workerHost(raw);
   const ips = values ? parseEdges(values) : sampleEdges();
@@ -112,6 +115,20 @@ async function main([raw, values]) {
       最高毫秒: max?.toFixed(1) ?? '—',
     })),
   );
+  if (args.includes('--report')) {
+    const name = 'relaynest-' + Date.now() + '.json';
+    await writeFile(
+      name,
+      JSON.stringify({
+        kind: 'ip',
+        time: Date.now(),
+        host,
+        rows: results.map(({ ip, samples }) => ({ ip, samples })),
+      }),
+      { flag: 'wx' },
+    );
+    console.log('可在「延迟记录」中导入报告 ' + name);
+  }
   const best = results.filter((row) => row.success >= 2).slice(0, 3);
   if (!best.length) throw Error('没有至少成功 2 次的入口，请保留域名节点。');
   console.log('推荐入口（优先成功次数，再比较中位延迟）');

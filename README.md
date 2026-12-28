@@ -1,8 +1,8 @@
 # RelayNest
 
-RelayNest 把 VLESS 转发、登录页面、管理控制台和私有订阅打包到一个 Cloudflare Worker。单节点只需要设置 `ADMIN`。不需要 VPS、Docker、KV、独立后台或第三方订阅转换服务。
+RelayNest 把 VLESS 转发、登录页面、管理控制台和私有订阅打包到一个 Cloudflare Worker。单节点只需要设置 `ADMIN`。不需要 VPS、Docker、独立后台或第三方订阅转换服务。**推荐给同一个 Worker 绑定 KV**，开启独立设备授权、云端 IP、延迟与可用率曲线、备份恢复以及原有的配置、日志和通知。
 
-[本地预览](#本地预览) · [部署](#部署) · [导入订阅](#导入订阅) · [IP 优选](#ip-优选与延迟测试) · [配置表](#配置表) · [常见问题](#常见问题) · [架构](docs/architecture.md)
+[本地预览](#本地预览) · [部署](#部署) · [设备和云端功能](#设备和云端功能) · [导入订阅](#导入订阅) · [IP 优选](#ip-优选与延迟测试) · [配置表](#配置表) · [常见问题](#常见问题) · [架构](docs/architecture.md)
 
 ![RelayNest 控制台概览，使用本地测试数据](docs/images/overview.png)
 
@@ -42,6 +42,8 @@ npm run check
 
 检查通过后，单文件产物位于 `dist/_worker.js`。在 Cloudflare Workers 中创建一个模块 Worker，使用构建产物的内容保存并部署。根目录的 `_worker.js` 是源码入口，单独复制它会缺少依赖。使用 Wrangler 的项目可参考 [wrangler.toml](wrangler.toml)，部署前请替换为自己的绑定和服务名。
 
+从 GitHub 导入到 [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) 时，选择 `main` 分支和仓库根目录，Worker 名称与 `wrangler.toml` 的 `name` 保持一致。构建命令留空，部署命令使用 `npx wrangler deploy`。Wrangler 会调用仓库中的构建脚本。
+
 ### 2. 仅设置 ADMIN
 
 1. 在 Worker 中新增名为 `ADMIN` 的 Secret，使用独立的随机密码。保存并部署。
@@ -50,7 +52,7 @@ npm run check
 
 无需绑定 KV。没有固定 `UUID` 时，修改管理员密码或 KEY 会改变派生的节点身份，需要重新导入。建议长期使用时将 UUID v4 单独设为 Secret。
 
-### 3. 按需开启订阅
+### 3. 按需开启共享的私有订阅
 
 再添加至少 32 个字符的随机 `PROFILE_TOKEN`，重新部署。每个 Secret 都应独立生成。第一条命令生成随机密码或令牌，第二条生成 UUID v4。
 
@@ -58,6 +60,58 @@ npm run check
 node -p "require('node:crypto').randomBytes(32).toString('hex')"
 node -p "crypto.randomUUID()"
 ```
+
+## 设备和云端功能
+
+### 绑定 KV
+
+1. 在 Cloudflare 创建单独的 KV 命名空间。已有 RelayNest 数据时复用原命名空间，切换前先备份。不同部署不要共用一个命名空间。
+2. 手动部署时，在 Worker 的绑定中添加 KV 命名空间，**变量名必须为 `KV`**。用 Git 自动部署时，在 [wrangler.toml](wrangler.toml) 中取消以下三行的注释并填入真实命名空间 ID，随代码部署。详见 [Cloudflare KV 绑定说明](https://developers.cloudflare.com/kv/concepts/kv-bindings/)。
+
+```toml
+[[kv_namespaces]]
+binding = "KV"
+id = "替换为你的命名空间 ID"
+```
+
+3. 重新打开 `/admin`，概览中 Cloudflare KV 应显示「已绑定」。设备订阅只需要 `ADMIN` 和 KV，原有的 `/profiles` 仍需要 `PROFILE_TOKEN`。
+
+### 手机和电脑分别授权
+
+在「IP 优选」选择入口并点「同步所选到云端」。另一浏览器可以点「载入云端」取回列表。然后在「设备订阅」为每台设备创建独立订阅，选择有效期和订阅格式。无需第三方转换服务。
+
+| 入口来源 | 刷新设备订阅时的行为 |
+| --- | --- |
+| 跟随云端共享列表 | 获取最新的共享 IP 和域名，空列表时仅用域名 |
+| 固定当前勾选的 IP | 使用创建或编辑时选中的 IP 和域名 |
+| 仅域名 | 只使用域名节点 |
+
+每台设备拥有独立的令牌、UUID 和 WebSocket 路径。创建后立即复制链接，令牌只在本次签发时返回。编辑名称、有效期或入口不改变已有链接。临时停用后可以重新启用。重置会同时替换令牌和 UUID，需重新导入。设备丢失时可直接删除，其他设备不受影响。最多保留 100 台设备。
+
+设备凭证是可复制的，不绑定硬件。停用、过期或删除会阻止后续订阅和新连接，已建立的连接不会被主动断开。每次设备 WebSocket 握手读取一次 KV。[KV 跨地区同步可能超过 60 秒](https://developers.cloudflare.com/kv/concepts/how-kv-works/)，同一个键的连续写入也受[平台限制](https://developers.cloudflare.com/kv/platform/limits/)。多人同时编辑时先刷新再核对。删除或重置设备不会撤销之前单独分发的共享节点。
+
+![设备管理，本地演示](docs/images/devices.png)
+
+### 延迟记录和线路成功率
+
+完整的浏览器测试会自动保存。下面两条命令可在安装过依赖的电脑上独立运行。第一条测入口建连，第二条读取「IP 优选」下载的原始配置，逐条通过 VLESS 访问固定 HTTPS 目标。配置仅在本机读取，使用自己生成的文件，切勿公开。
+
+```sh
+npm run measure -- https://worker.example.com --report
+npm run measure:nodes -- RelayNest.yaml
+```
+
+在「延迟记录」导入生成的 `relaynest-*.json`。报告包括目标域名、时间、IP 和耗时，不包含 UUID 或令牌。每条线路独立测试 3 次，8 秒超时，校验证书并要求 `https://www.gstatic.com/generate_204` 返回 204。测试失败也会生成报告。若目标受限，其他站点仍可能正常。Mihomo 自己的定时测试不会自动上传。
+
+数据保留 30 天，界面按类型和目标分组展示最近 100 轮。成功率按成功请求数除以总请求数计算，失败会在曲线上留下缺口。不同客户端和网络的样本会合并。以下为模拟数据，成功率仅反映测试时的情况。
+
+![延迟与可用率，本地模拟数据](docs/images/history.png)
+
+### 备份恢复
+
+「备份恢复」下载节点配置页面的设置、地址来源、自定义地址和云端 IP。只恢复本项目生成且来源可信的文件。JSON 为明文，地址、代理和外部服务 URL 可能含凭证。备份不包含环境变量、设备授权、Cloudflare 和 Telegram 集成密钥、日志或延迟历史，不能代替完整的 KV 迁移。
+
+恢复前页面会请求下载当前配置副本。KV 的多键更新不是原子操作，如提示部分失败，请等待同步后核对并重试，必要时用副本恢复。环境变量仍有更高优先级。
 
 ## 导入订阅
 
@@ -99,7 +153,7 @@ npm run measure -- https://worker.example.com
 
 ## 控制台
 
-未绑定 KV 时提供概览、IP 优选、订阅管理和使用指南。只有需要保存配置、地址和日志时，才需要为同一个 Worker 绑定名称为 `KV` 的 Cloudflare KV 命名空间。绑定后会自动显示额外的菜单。
+未绑定 KV 时提供概览、IP 优选、订阅管理和使用指南。需要设备授权、延迟历史、备份或其他持久化功能时，为同一个 Worker 绑定名称为 `KV` 的 Cloudflare KV 命名空间。绑定后会自动显示额外的菜单。
 
 - **概览** 显示 Worker 域名、本次请求的边缘机房、协议设置和近期操作。状态来自配置，实际连通性请在客户端确认。
 - **节点配置** 调整优选订阅的协议、传输、路径、更新间隔及转换服务。Shadowsocks 在此界面固定使用 WebSocket。
@@ -119,7 +173,7 @@ KV 模式下的优选订阅 `/sub` 和私有订阅 `/profiles` 彼此独立。�
 | `UUID` | Secret | 固定 VLESS 身份，省略时沿用上游派生逻辑 |
 | `PROFILE_TOKEN` | Secret | 可选，私有订阅访问令牌，长度至少 32 个字符 |
 | `HOST` | 变量 | 可选。默认使用请求域名，私有订阅使用列表首个域名 |
-| `KV` | KV 绑定 | 可选，保存后台设置、优选地址、服务集成和日志 |
+| `KV` | KV 绑定 | 可选，保存后台设置、设备授权、入口、测速历史、服务集成和日志 |
 | `OFF_LOG` | 变量 | 设为 1 关闭 KV 操作日志，通知另行控制 |
 
 ## 常见问题
@@ -145,6 +199,7 @@ KV 模式下的优选订阅 `/sub` 和私有订阅 `/profiles` 彼此独立。�
 | 命令 | 工作内容 |
 | --- | --- |
 | `npm run measure -- https://worker.example.com` | 在电脑上比较入口，需换成已部署的 Worker 域名 |
+| `npm run measure:nodes -- RelayNest.yaml` | 本机验证 VLESS 线路，导出可导入的 JSON 报告 |
 | `npm run build` | 打包 Web 界面和 Worker，输出 `dist/_worker.js` |
 | `npm run format` | 格式化前后端和测试代码 |
 | `npm run check` | 检查格式、重新构建、运行协议和 Workers 集成测试 |

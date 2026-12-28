@@ -1,5 +1,5 @@
 // JSON is valid YAML. Serialize rather than interpolating user-controlled fields into YAML.
-export function mihomoProfile(domain, uuid, ips) {
+export function mihomoProfile(domain, uuid, ips, path = '/') {
   const proxies = [domain, ...ips].map((server, i) => ({
     name: i === 0 ? 'RelayNest · DNS' : 'CF · ' + server,
     type: 'vless',
@@ -9,7 +9,7 @@ export function mihomoProfile(domain, uuid, ips) {
     tls: true,
     servername: domain,
     network: 'ws',
-    'ws-opts': { path: '/', headers: { Host: domain } },
+    'ws-opts': { path, headers: { Host: domain } },
   }));
   return JSON.stringify(
     {

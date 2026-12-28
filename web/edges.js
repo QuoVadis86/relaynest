@@ -25,6 +25,7 @@ export function edgePage(status) {
   return `<section class="edge-test">
  <div class="panel-title"><h2>当前入口延迟</h2><button class="primary" id="run">${icon('bolt')}开始测试</button></div>
  <p>本机浏览器 → ${esc(location.hostname)} · HTTPS 往返时间，可能复用已有连接。</p>
+ ${status.hasKV ? '<p class="hint">完整测试结果自动保存 30 天。<a href="#history" class="more">查看延迟记录</a></p>' : ''}
  <div id="samples"></div><p id="progress" role="status">预热 1 次，再连续采样 7 次。此项只测当前域名，不代表下方各 IP 的延迟。</p>
  </section>
  <section class="edge-pick">
@@ -37,7 +38,8 @@ export function edgePage(status) {
  <code id="command"></code>
  <div class="add-ip"><input id="ranking" aria-label="推荐入口" placeholder="粘贴推荐 IP，用逗号分隔" maxlength="192"><button id="apply">替换列表</button></div>
  </details>
- <p class="hint">最多 ${MAX_EDGES} 个 IP。选择保存在此浏览器，已复制的订阅不会跟着改变。</p>
+ ${status.hasKV ? '<div class="cloud-pool"><h3>云端共享列表</h3><p id="pool-status">正在读取云端…</p><div class="rn-row"><button id="pull" disabled>载入云端</button><button id="push" disabled>同步所选到云端</button><a class="more" href="#devices">管理设备订阅</a></div></div>' : ''}
+ <p class="hint">最多 ${MAX_EDGES} 个 IP。选择保存在此浏览器，本页复制的链接固定使用所选地址。</p>
  </section>
  <section class="export">
  <div class="panel-title"><h2>客户端自动优选</h2><span class="badge">Mihomo</span></div>
@@ -46,6 +48,9 @@ export function edgePage(status) {
  <div class="edge-actions"><button id="download" class="primary">下载自动优选配置 ${icon('arrow')}</button>${status.available ? '<button id="auto-sub">复制自动优选订阅</button><button id="multi-sub">复制通用多节点订阅</button>' : ''}</div>
  <p class="hint">${status.available ? '通用订阅仅列出候选节点，需在客户端手动测试或设置策略。' : '无需订阅令牌即可下载。要复制订阅链接，请设置 PROFILE_TOKEN。'}</p>
  </section>`;
+}
+export function selectedIPs() {
+  return [...checked];
 }
 function chart() {
   const { success, total, median, min, max } = summarize(samples);
@@ -83,7 +88,11 @@ function updateCount() {
     ? '请先选择要测试的地址。'
     : location.port || !location.hostname.includes('.') || /^[0-9.]+$/.test(location.hostname)
       ? '本地预览不测试公网入口。部署到 HTTPS 域名后再运行。'
-      : 'npm run measure -- https://' + location.hostname + ' ' + selected.join(',');
+      : 'npm run measure -- https://' +
+        location.hostname +
+        ' ' +
+        selected.join(',') +
+        ($('#pool-status') ? ' --report' : '');
   $('#count').textContent = selected.length + ' / ' + candidates.length;
   for (const button of document.querySelectorAll('.edge-actions button')) button.disabled = !selected.length;
   try {
@@ -91,7 +100,47 @@ function updateCount() {
     else localStorage.removeItem(savedKey);
   } catch {}
 }
-export function bindEdges() {
+function bindPool() {
+  const label = $('#pool-status'),
+    pull = $('#pull'),
+    push = $('#push');
+  let pool;
+  const show = (data) => {
+    pool = data;
+    label.textContent = data.ips.length
+      ? data.ips.length +
+        ' 个入口 · ' +
+        new Date(data.updated).toLocaleString() +
+        ' · ' +
+        data.ips.join(' / ')
+      : '尚未共享地址，保存后其他设备可以载入。';
+    pull.disabled = !data.ips.length;
+    push.disabled = false;
+  };
+  api('cloud/pool')
+    .then(show)
+    .catch((e) => (label.textContent = e.message));
+  pull.onclick = () => {
+    candidates = [...pool.ips];
+    list();
+    notify('已载入云端入口');
+  };
+  push.onclick = async () => {
+    const ips = selection();
+    if (!ips.length) return notify('请先勾选入口', true);
+    if (pool.ips.length && !confirm('替换共享列表？跟随云端的设备下次更新订阅时会使用新地址。')) return;
+    push.disabled = true;
+    try {
+      show(await api('cloud/pool', { version: pool.version, ips }));
+      notify('云端列表已更新');
+    } catch (e) {
+      notify(e.message, true);
+      push.disabled = false;
+    }
+  };
+}
+export function bindEdges(hasKV) {
+  if (hasKV) bindPool();
   list(false);
   chart();
   if (machine) $('#progress').textContent = machine;
@@ -174,6 +223,12 @@ export function bindEdges() {
           (colos.length ? ' · ' + colos.join(' / ') : '');
         progress.textContent = machine;
       });
+      if (hasKV && !instance.signal.aborted && samples.length === 7) {
+        const rows = [{ ip: null, samples: samples.map((s) => s.ms ?? null) }];
+        api('cloud/history', { kind: 'browser', host: location.hostname, rows }).catch((e) =>
+          notify('未保存测试记录 · ' + e.message, true),
+        );
+      }
     } catch (err) {
       if (!instance.signal.aborted) progress.textContent = machine = err.message;
     } finally {

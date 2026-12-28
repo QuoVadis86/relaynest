@@ -46,9 +46,12 @@ for (const withKV of [false, true]) {
       if (!r.url().startsWith(base + '/')) errors.push('Unexpected origin');
     });
     const capture = async (name) => {
-      if (!process.env.CAPTURE || withKV) return;
+      if (!process.env.CAPTURE || withKV !== ['devices', 'history'].includes(name)) return;
       await mkdir('docs/images', { recursive: true });
-      await page.screenshot({ fullPage: name === 'edges', path: 'docs/images/' + name + '.png' });
+      await page.screenshot({
+        fullPage: ['devices', 'history', 'edges'].includes(name),
+        path: 'docs/images/' + name + '.png',
+      });
     };
     const click = (selector) => page.locator(selector).click();
     const checkWidth = async () =>
@@ -137,7 +140,107 @@ for (const withKV of [false, true]) {
       const subscribed = await page.evaluate(async (link) => atob(await (await fetch(link)).text()), copied);
       assert.equal(subscribed, await page.evaluate(() => navigator.clipboard.readText()));
     } else {
+      await click('#go-edges');
+      await click('#push');
+      await page.waitForFunction(() =>
+        document.querySelector('#pool-status').textContent.includes('6 个入口'),
+      );
+      const saved = await page.locator('#ip-list input').first().inputValue();
+      await click('#shuffle');
+      await click('#pull');
+      assert.equal(await page.locator('#ip-list input').first().inputValue(), saved);
+      await click('#go-devices');
+      await page.waitForSelector('#issue:enabled');
+      await page.fill('#device-name', '我的手机');
+      await click('#issue');
+      await page.waitForSelector('#issued:visible');
+      await click('#copy-device');
+      await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('/device?id='));
+      const first = await page.evaluate(() => navigator.clipboard.readText());
+      assert.equal(
+        await page.evaluate(async (link) => atob(await (await fetch(link)).text()).split('\n').length, first),
+        7,
+      );
+      await click('#dismiss');
+      await page.fill('#device-name', '办公电脑');
+      await page.selectOption('#source', 'fixed');
+      await click('#issue');
+      await page.waitForSelector('#issued:visible');
+      await click('#dismiss');
+      if (process.env.CAPTURE) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForSelector('#toast[hidden]', { state: 'attached' });
+      }
+      await capture('devices');
+      await click('[data-op=disable] >> nth=1');
+      await page.waitForSelector('[data-op=enable]');
+      assert.equal(await page.evaluate(async (link) => (await fetch(link)).status, first), 404);
+      await click('#go-history');
+      await page.waitForSelector('.trend-line');
+      await page.setInputFiles('#report', {
+        name: 'report.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(
+          JSON.stringify({
+            kind: 'ip',
+            host: '127.0.0.1',
+            rows: [{ ip: '172.64.1.2', samples: [19.5, null, 20.2] }],
+          }),
+        ),
+      });
+      await page.waitForSelector('#rank button');
+      await click('#rank button');
+      assert.match(await page.locator('#trend').textContent(), /66.7%/);
+      for (const [i, ms] of [63, 49, 55, null, 74, 59, 46].entries()) {
+        const done = page.waitForResponse(
+          (r) => r.url().endsWith('/admin/cloud/history') && r.request().method() === 'POST',
+        );
+        const data = {
+          kind: 'vless',
+          host: '127.0.0.1',
+          time: Date.now() - (7 - i) * 3600000,
+          rows: [{ ip: null, samples: ms === null ? [null, null, null] : [ms - 2, ms, ms + 3] }],
+        };
+        await page.setInputFiles('#report', {
+          name: 'lines.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(data)),
+        });
+        assert.ok((await done).ok());
+        await page.waitForSelector('#report:enabled');
+      }
+      await click('#rank button:has-text("VLESS")');
+      assert.equal(await page.locator('#trend circle').count(), 7);
+      assert.match(await page.locator('#trend').textContent(), /85.7%/);
+      if (process.env.CAPTURE) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForSelector('#toast[hidden]', { state: 'attached' });
+      }
+      await capture('history');
+      await click('#go-backup');
+      const waitBackup = page.waitForEvent('download');
+      await click('#export-config');
+      const backup = await (
+        await import('node:fs/promises')
+      ).readFile(await (await waitBackup).path(), 'utf8');
+      const data = JSON.parse(backup);
+      assert.equal(data.ips.length, 6);
+      data.settings.name = 'Restored';
+      await page.setInputFiles('#backup-file', {
+        name: 'copy.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(data)),
+      });
+      page.once('dialog', (dialog) => dialog.accept());
+      const restored = page.waitForResponse(
+        (r) => r.url().endsWith('/admin/cloud/backup') && r.request().method() === 'POST',
+      );
+      await click('#restore');
+      assert.ok((await restored).ok());
+      await page.waitForSelector('#backup-file:enabled');
+      await page.waitForSelector('#refresh:enabled');
       await click('#go-settings');
+      assert.equal(await page.inputValue('input[name=name]'), 'Restored');
       await page.fill('input[name=name]', 'Edge QA');
       await page.selectOption('select[name=transport]', 'grpc');
       const save = async (selector) => {
@@ -174,11 +277,25 @@ for (const withKV of [false, true]) {
     await page.waitForTimeout(120);
     await capture('mobile');
     for (const id of withKV
-      ? ['edges', 'subscriptions', 'settings', 'addresses', 'integrations', 'guide', 'logs', 'overview']
+      ? [
+          'devices',
+          'history',
+          'backup',
+          'edges',
+          'subscriptions',
+          'settings',
+          'addresses',
+          'integrations',
+          'guide',
+          'logs',
+          'overview',
+        ]
       : ['edges', 'subscriptions', 'guide', 'overview']) {
       await click('#menu');
       await click('#go-' + id);
       await page.waitForSelector('#go-' + id + '[aria-current]', { state: 'attached' });
+      if (id === 'devices') await page.waitForSelector('.rn-device');
+      if (id === 'history') await page.waitForSelector('#rank button');
       await checkWidth();
     }
     await click('#menu');

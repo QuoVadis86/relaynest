@@ -442,6 +442,7 @@ async function handleWebSocket(request, yourUUID, url, 反代上下文 = {}) {
         const bytes = 当前块字节;
         判断协议类型 = bytes.byteLength >= 58 && bytes[56] === 0x0d && bytes[57] === 0x0a ? '木马' : '魏烈思';
       }
+      if (反代上下文.deviceOnly && 判断协议类型 !== '魏烈思') throw Error('Expected VLESS');
       判断是否是木马 = 判断协议类型 === '木马';
       log(
         `[WS转发] 协议类型: ${判断协议类型} | 来自: ${url.host} | UA: ${request.headers.get('user-agent') || '未知'}`,

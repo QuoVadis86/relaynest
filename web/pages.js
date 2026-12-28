@@ -31,7 +31,7 @@ export function pages(cfg, status, logs) {
       `<div class="line"><span class="symbol">${icon(i)}</span><div><h3>${title}</h3><p>${esc(sub)}</p></div>${tag}</div>`;
     return `<div class="hero"><canvas aria-hidden="true"></canvas><div class="hero-text"><small><span class="pulse"></span> CLOUDFLARE WORKERS</small><h1>${esc(cfg.HOST)}</h1>
  <p>当前工作区${status.colo ? ' &nbsp; / &nbsp; ' + esc(status.colo) + ' 边缘机房' : ''}</p><a class="primary" href="#subscriptions">管理订阅 ${icon('arrow')}</a></div></div>
- <div class="cols">${panel('运行环境', item('cloud', 'Cloudflare Worker', '控制台与转发共用一个 Worker', badge('当前服务')) + item('server', 'Cloudflare KV', hasKV ? '配置与日志持久化' : '单 Worker 模式，无需存储', badge(hasKV ? '已绑定' : '可选', hasKV)), action('guide', '部署指南'))}
+ <div class="cols">${panel('运行环境', item('cloud', 'Cloudflare Worker', '控制台与转发共用一个 Worker', badge('当前服务')) + item('server', 'Cloudflare KV', hasKV ? '设备订阅、测试记录和配置已启用' : '单 Worker 模式，无需存储', badge(hasKV ? '已绑定' : '可选', hasKV)), action('guide', '部署指南'))}
  ${panel('连接方式', item('shield', 'VLESS', 'WebSocket · TLS · 443/TCP', badge('已配置')) + item('link', '私有订阅', '由当前 Worker 生成', badge(status.available ? '可获取' : '未启用', status.available)), action('edges', 'IP 优选'))}</div>
  ${hasKV ? panel('最近操作', logRows(logs.slice(0, 4)), action('logs', '全部日志')) : panel('连接设备', '<p>在手机或电脑的客户端中导入 VLESS 节点。链接包含访问凭证，请妥善保管。</p><div class="links"><b>VLESS · WebSocket</b>' + copyButton('node', '复制节点') + '</div>', action('guide', '使用指南'))}`;
   }
@@ -40,6 +40,13 @@ export function pages(cfg, status, logs) {
   }
   function subscriptions() {
     return (
+      (status.hasKV
+        ? panel(
+            '设备独立订阅',
+            '<p>为每台设备分配独立令牌和 UUID。可单独停用或设置有效期，无需 PROFILE_TOKEN。</p>',
+            action('devices', '管理设备'),
+          )
+        : '') +
       (!status.hasKV
         ? panel(
             '单节点分享',
@@ -145,7 +152,7 @@ export function pages(cfg, status, logs) {
   function guide() {
     return panel(
       '使用指南',
-      `<article><h3>01 &nbsp; 部署 Worker</h3><p>上传构建产物并设置 ADMIN。通过 HTTPS 登录控制台，在订阅管理中复制节点链接，导入支持 VLESS 的客户端。</p><h3>02 &nbsp; 开启私有订阅</h3><p>设置至少 32 个字符的随机 PROFILE_TOKEN。重新部署后，手机和电脑都可以使用同一份私有订阅。请勿公开链接。</p><h3>03 &nbsp; 按需保存配置</h3><p>单个 Worker 即可提供基本功能。若需要保存节点配置、自定义地址或查看操作日志，可选绑名为 KV 的 Cloudflare KV 命名空间。</p><h3>04 &nbsp; 验证连接</h3><p>状态标签反映配置是否齐全。请用客户端实际测试线路，域名、端口和网络环境都会影响可用性。</p></article>`,
+      `<article><h3>01 &nbsp; 部署 Worker</h3><p>上传构建产物并设置 ADMIN。通过 HTTPS 登录控制台，在订阅管理中复制节点链接，导入支持 VLESS 的客户端。</p><h3>02 &nbsp; 开启私有订阅</h3><p>设置至少 32 个字符的随机 PROFILE_TOKEN。重新部署后，手机和电脑都可以使用同一份私有订阅。请勿公开链接。</p><h3>03 &nbsp; 按需保存配置</h3><p>单个 Worker 即可提供基本功能。绑定名为 KV 的 Cloudflare KV 命名空间后，可保存配置和日志，备份设置，并为不同设备签发独立订阅。在「IP 优选」中同步所选 IP，设备刷新订阅后即可使用共享地址。</p><h3>04 &nbsp; 验证连接</h3><p>状态标签反映配置是否齐全。「延迟记录」按测试类型分别统计入口和 VLESS 线路的成功率。完整线路需要在电脑上测试并导入报告。</p></article>`,
       action('subscriptions', '管理订阅'),
     );
   }

@@ -927,3 +927,77 @@ em {
   flex: 1;
   min-width: 110px;
 }
+
+.cloud-pool,
+.rn-device {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-top: 22px;
+  overflow-wrap: anywhere;
+}
+.rn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.rn-device button {
+  font-size: 13px;
+}
+.rn-device [data-op='delete'] {
+  color: #dd725a;
+  margin-left: auto;
+}
+.trend-line {
+  display: block;
+  width: 100%;
+  height: auto;
+  stroke: var(--accent);
+  stroke-width: 1.7;
+  fill: var(--accent);
+  background: var(--soft);
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.trend-line .bad {
+  fill: #ea907a;
+  stroke: none;
+}
+#trend .panel-title {
+  font-size: 12px;
+  color: var(--sub);
+}
+#report,
+#backup-file {
+  padding: 16px;
+  max-width: 100%;
+  background: var(--soft);
+  border: 1px dashed var(--line);
+}
+#rank .links {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#rank button {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  text-align: left;
+}
+#preview,
+#source-info,
+#device-list h3 {
+  overflow-wrap: anywhere;
+}
+#devices .fields > * {
+  min-width: 0;
+}
+#devices input {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 720px) {
+  .rn-row button {
+    flex: auto;
+  }
+}

@@ -1,9 +1,10 @@
+import { cloudPages, bindCloud } from './cloud.js';
 import { edgePage, bindEdges, stopMeasurement } from './edges.js';
 import { $, app, view, brand, icon, draw, notify } from './ui.js';
 import { landing } from './login.js';
 import { pages, labels } from './pages.js';
 import { api, submit, copy } from './api.js';
-const optionalPages = ['settings', 'addresses', 'logs', 'integrations'];
+const optionalPages = [...Object.keys(cloudPages), 'settings', 'addresses', 'logs', 'integrations'];
 let cfg,
   status,
   logs = [],
@@ -13,10 +14,13 @@ const nav = {
   overview: ['grid', '概览'],
   edges: ['bolt', 'IP 优选'],
   subscriptions: ['link', '订阅管理'],
+  devices: ['server', '设备订阅'],
+  history: ['log', '延迟记录'],
   settings: ['node', '节点配置'],
   addresses: ['ip', '优选地址'],
   logs: ['log', '操作日志'],
   integrations: ['plug', '服务集成'],
+  backup: ['cloud', '备份恢复'],
   guide: ['book', '使用指南'],
 };
 function shell() {
@@ -25,7 +29,7 @@ function shell() {
  <aside>${brand}<nav>${Object.entries(nav)
    .map(
      ([id, [i, name]], n) =>
-       `${n === 0 ? '<small>工作区</small>' : n === 5 ? '<small>系统</small>' : ''}<a href="#${id}" id="go-${id}">${icon(i)}${name}</a>`,
+       `${n === 0 ? '<small>工作区</small>' : id === 'logs' ? '<small>系统</small>' : ''}<a href="#${id}" id="go-${id}">${icon(i)}${name}</a>`,
    )
    .join('')}</nav>
  <div class="account"><b> A </b><div>管理员<span>Administrator</span></div><a href="/logout" title="退出登录" aria-label="退出登录">${icon('exit')}</a></div></aside>
@@ -106,11 +110,12 @@ function render() {
     else el.removeAttribute('aria-current');
   }
   const screens = pages(cfg, status, logs);
-  const page = id === 'edges' ? () => edgePage(status) : screens[id];
+  const page = id === 'edges' ? () => edgePage(status) : (cloudPages[id] ?? screens[id]);
   $('#main').innerHTML = page();
   window.scrollTo(0, 0);
   draw();
-  if (id === 'edges') bindEdges();
+  if (id === 'edges') bindEdges(status.hasKV);
+  if (Object.hasOwn(cloudPages, id)) bindCloud(id, load);
   if (id === 'logs') {
     let count = 40;
     const filter = () => {

@@ -11,7 +11,7 @@ export function dnsName(input) {
   return input.toLowerCase();
 }
 
-export function profileLink(host, uuid, edge = null) {
+export function profileLink(host, uuid, edge = null, path = '/') {
   const domain = dnsName(host);
   const query = new URLSearchParams({
     security: 'tls',
@@ -19,19 +19,14 @@ export function profileLink(host, uuid, edge = null) {
     type: 'ws',
     host: domain,
     sni: domain,
-    path: '/',
+    path,
   });
   return `vless://${uuid}@${edge ?? domain}:443?${query}#VLESS-WS${edge ? '-' + edge : ''}`;
 }
 
 export function serveProfiles({ request, url, env, host, userID }) {
-  const headers = {
-    'Cache-Control': 'private, no-store',
-    'Content-Type': 'text/plain; charset=utf-8',
-    'Referrer-Policy': 'no-referrer',
-    'X-Content-Type-Options': 'nosniff',
-  };
-  const reply = (body, status) => new Response(body, { status, headers });
+  const reply = (body, status) =>
+    new Response(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
   const token = env.PROFILE_TOKEN;
   if (
     request.method !== 'GET' ||
@@ -44,24 +39,34 @@ export function serveProfiles({ request, url, env, host, userID }) {
     return reply('Not found', 404);
   }
   const format = url.searchParams.get('format') ?? 'base64';
-  if (!['uri', 'base64', 'mihomo'].includes(format)) return reply('Unknown format', 400);
-
   let ips;
   try {
     ips = parseEdges(url.searchParams.get('ips'));
   } catch {
     return reply('Invalid Cloudflare addresses', 400);
   }
+  return renderProfile(host, userID, ips, format);
+}
+export function renderProfile(host, userID, ips, format, path = '/') {
+  const headers = {
+    'Cache-Control': 'private, no-store',
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  const reply = (body, status) => new Response(body, { status, headers });
+  if (!['uri', 'base64', 'mihomo'].includes(format)) return reply('Unknown format', 400);
   try {
     const domain = dnsName(host);
     if (format === 'mihomo') {
       headers['Content-Type'] = 'application/x-yaml; charset=utf-8';
       headers['Content-Disposition'] = 'attachment; filename="RelayNest.yaml"';
-      return reply(mihomoProfile(domain, userID, ips), 200);
+      return reply(mihomoProfile(domain, userID, ips, path), 200);
     }
-    const text = [profileLink(domain, userID), ...ips.map((ip) => profileLink(domain, userID, ip))].join(
-      '\n',
-    );
+    const text = [
+      profileLink(domain, userID, null, path),
+      ...ips.map((ip) => profileLink(domain, userID, ip, path)),
+    ].join('\n');
     return reply(format === 'uri' ? text : btoa(text), 200);
   } catch {
     return reply('Invalid profile configuration', 503);
