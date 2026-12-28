@@ -46,7 +46,7 @@ for (const withKV of [false, true]) {
       if (!r.url().startsWith(base + '/')) errors.push('Unexpected origin');
     });
     const capture = async (name) => {
-      if (!process.env.CAPTURE || withKV !== ['devices', 'history'].includes(name)) return;
+      if (!process.env.CAPTURE || withKV !== ['devices', 'history', 'subscriptions'].includes(name)) return;
       await mkdir('docs/images', { recursive: true });
       await page.screenshot({
         fullPage: ['devices', 'history', 'edges'].includes(name),
@@ -128,8 +128,41 @@ for (const withKV of [false, true]) {
     await click('#shuffle');
     assert.equal(await page.locator('#ip-list input:checked').count(), 6);
     await click('#go-subscriptions');
+    await page.waitForSelector('[data-client=auto]:enabled');
+    if (withKV) await page.fill('#alias', '测试订阅');
+    if (process.env.CAPTURE && withKV) {
+      await page.waitForSelector('#toast[hidden]', { state: 'attached' });
+      await capture('subscriptions');
+    }
+    const shareLink = async (format) => {
+      await click('[data-client=' + format + ']');
+      await page.waitForSelector('[data-client=' + format + ']:enabled');
+      await page.waitForFunction(
+        async (f) => (await navigator.clipboard.readText()).endsWith('format=' + f),
+        format,
+      );
+      return page.evaluate(() => navigator.clipboard.readText());
+    };
+    const autoLink = await shareLink('auto');
+    assert.ok(autoLink.startsWith(base + (withKV ? '/device?id=' : '/profiles?token=')));
+    const rocketLink = await shareLink('shadowrocket');
+    const clashLink = await shareLink('clash');
+    assert.equal(rocketLink, autoLink.replace('format=auto', 'format=shadowrocket'));
+    assert.equal(clashLink, autoLink.replace('format=auto', 'format=clash'));
+    assert.match(
+      await page.evaluate(async (url) => atob(await (await fetch(url)).text()), rocketLink),
+      /^vless:/,
+    );
+    assert.match(await page.evaluate(async (url) => (await fetch(url)).text(), clashLink), /^proxies:$/m);
+    if (withKV) {
+      await page.reload();
+      await page.waitForSelector('#recipient:enabled');
+      await page.selectOption('#recipient', new URL(autoLink).searchParams.get('id'));
+      assert.equal(await shareLink('auto'), autoLink);
+    }
     await click('[data-copy=private]');
-    await page.waitForSelector('#toast:not([hidden])');
+    await page.waitForSelector('[data-copy=private]:enabled');
+    await page.waitForFunction(async () => !(await navigator.clipboard.readText()).includes('format='));
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     assert.ok(copied.startsWith(base + '/profiles?token='));
 
@@ -172,6 +205,13 @@ for (const withKV of [false, true]) {
         await page.waitForSelector('#toast[hidden]', { state: 'attached' });
       }
       await capture('devices');
+      await click('[data-op=clash] >> nth=1');
+      await page.waitForSelector('[data-op=clash]:enabled >> nth=1');
+      await page.waitForFunction(async () => (await navigator.clipboard.readText()).endsWith('format=clash'));
+      assert.equal(
+        await page.evaluate(() => navigator.clipboard.readText()),
+        first.replace('format=auto', 'format=clash'),
+      );
       await click('[data-op=disable] >> nth=1');
       await page.waitForSelector('[data-op=enable]');
       assert.equal(await page.evaluate(async (link) => (await fetch(link)).status, first), 404);

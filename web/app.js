@@ -1,3 +1,4 @@
+import { bindShare } from './share.js';
 import { cloudPages, bindCloud } from './cloud.js';
 import { edgePage, bindEdges, stopMeasurement } from './edges.js';
 import { $, app, view, brand, icon, draw, notify } from './ui.js';
@@ -115,6 +116,7 @@ function render() {
   window.scrollTo(0, 0);
   draw();
   if (id === 'edges') bindEdges(status.hasKV);
+  if (id === 'subscriptions') bindShare(status);
   if (Object.hasOwn(cloudPages, id)) bindCloud(id, load);
   if (id === 'logs') {
     let count = 40;

@@ -1,5 +1,5 @@
 import { parseEdges } from './edges.js';
-import { mihomoProfile } from './mihomo.js';
+import { clashProfile, mihomoProfile } from './mihomo.js';
 export function dnsName(input) {
   if (
     typeof input !== 'string' ||
@@ -45,23 +45,34 @@ export function serveProfiles({ request, url, env, host, userID }) {
   } catch {
     return reply('Invalid Cloudflare addresses', 400);
   }
-  return renderProfile(host, userID, ips, format);
+  return renderProfile(host, userID, ips, format, '/', request.headers.get('User-Agent'));
 }
-export function renderProfile(host, userID, ips, format, path = '/') {
+export function renderProfile(host, userID, ips, format, path = '/', ua = '') {
+  const auto = format === 'auto';
+  if (auto)
+    format = /shadowrocket/i.test(ua)
+      ? 'shadowrocket'
+      : /clash|mihomo|verge|stash/i.test(ua)
+        ? 'clash'
+        : 'shadowrocket';
   const headers = {
     'Cache-Control': 'private, no-store',
     'Content-Type': 'text/plain; charset=utf-8',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
+    'Profile-Update-Interval': '6',
+    ...(auto ? { Vary: 'User-Agent' } : {}),
   };
   const reply = (body, status) => new Response(body, { status, headers });
-  if (!['uri', 'base64', 'mihomo'].includes(format)) return reply('Unknown format', 400);
+  if (!['uri', 'base64', 'mihomo', 'clash', 'shadowrocket'].includes(format))
+    return reply('Unknown format', 400);
   try {
     const domain = dnsName(host);
-    if (format === 'mihomo') {
+    if (format === 'mihomo' || format === 'clash') {
       headers['Content-Type'] = 'application/x-yaml; charset=utf-8';
       headers['Content-Disposition'] = 'attachment; filename="RelayNest.yaml"';
-      return reply(mihomoProfile(domain, userID, ips, path), 200);
+      const build = format === 'clash' ? clashProfile : mihomoProfile;
+      return reply(build(domain, userID, ips, path), 200);
     }
     const text = [
       profileLink(domain, userID, null, path),

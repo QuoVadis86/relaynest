@@ -361,3 +361,68 @@ test('backup restores settings, pool and custom entries without importing creden
   assert.equal((await kv.get('config.json', 'json')).UUID, uuid);
   assert.equal((await kv.get('tg.json', 'json')).BotToken, 'never-export');
 });
+
+test('client links use explicit formats or the requesting app, preserving legacy defaults', async (t) => {
+  const mf = worker(t);
+  const path = origin + '/profiles?token=' + token + '&ips=104.16.1.1';
+  const feed = (format, ua) =>
+    mf.dispatchFetch(path + (format ? '&format=' + format : ''), { headers: { 'User-Agent': ua } });
+  const legacy = await (await feed('', 'Clash.Meta')).text();
+  assert.equal(atob(legacy).split('\n').length, 2);
+  const yaml = await (await feed('clash', 'Shadowrocket')).text();
+  assert.match(yaml, /^proxies:$/m);
+  assert.match(yaml, /^proxy-groups:$/m);
+  assert.match(yaml, /MATCH,RelayNest/);
+  for (const ua of ['Mihomo/1.19', 'Clash-Verge/v2', 'Clash.Meta', 'FlClash/0.8', 'ClashX.Meta']) {
+    const r = await feed('auto', ua);
+    assert.equal(r.headers.get('vary'), 'User-Agent');
+    assert.match(r.headers.get('content-type'), /yaml/);
+    assert.match(r.headers.get('cache-control'), /no-store/);
+    assert.equal(await r.text(), yaml);
+  }
+  for (const ua of ['Shadowrocket/2.2', 'Mozilla/5.0', 'UnknownClient']) {
+    assert.equal(await (await feed('auto', ua)).text(), legacy);
+  }
+  assert.equal(await (await feed('shadowrocket', 'Clash')).text(), legacy);
+  assert.equal((await feed('bad', 'Clash')).status, 400);
+  assert.equal((await mf.dispatchFetch(origin + '/profiles?format=auto&token=wrong')).status, 404);
+});
+test('device links can be copied again without exposing secrets or rotating legacy nodes', async (t) => {
+  const { api, json, call, mf } = await admin(t);
+  const created = await json('devices', { ...create, ips: ['104.16.1.1'] });
+  const id = created.device.id;
+  assert.equal((await api('device-link')).status, 405);
+  assert.equal((await api('device-link', { id }, { 'X-Console': '0' })).status, 403);
+  assert.equal((await json('device-link', { id })).token, created.token);
+  const kv = await mf.getKVNamespace('KV');
+  const key = 'rn:device:' + id;
+  const record = await kv.get(key, 'json');
+  const legacy = 'a'.repeat(64);
+  record.digest = createHash('sha256').update(legacy).digest('base64');
+  await kv.put(key, JSON.stringify(record), { metadata: created.device });
+  const oldPath = devicePath({ ...created, token: legacy });
+  const issued = await json('device-link', { id });
+  const path = devicePath({ ...created, ...issued });
+  assert.ok(!JSON.stringify(await json('devices')).includes(issued.token));
+  const oldText = await (await call(oldPath)).text();
+  assert.equal((await call(oldPath)).status, 200);
+  const rocket = await (
+    await call(path + '&format=auto', { headers: { 'User-Agent': 'Shadowrocket' } })
+  ).text();
+  assert.equal(rocket, oldText);
+  const links = atob(rocket)
+    .split('\n')
+    .map((v) => new URL(v));
+  assert.equal(links[0].username, record.uuid);
+  assert.equal(links[1].searchParams.get('path'), '/rn-device/' + id);
+  const yaml = await (await call(path + '&format=auto', { headers: { 'User-Agent': 'Clash.Meta' } })).text();
+  assert.ok(yaml.includes(record.uuid) && yaml.includes('/rn-device/' + id) && !yaml.includes(issued.token));
+  assert.equal((await call(path.slice(0, -1) + (path.endsWith('1') ? '0' : '1'))).status, 404);
+  const off = await json('devices', { ...created.device, action: 'disable' });
+  assert.equal((await call(path)).status, 404);
+  assert.equal((await api('device-link', { id })).status, 409);
+  const on = await json('devices', { ...off.device, action: 'enable' });
+  await json('devices', { ...on.device, action: 'rotate' });
+  assert.equal((await call(path)).status, 404);
+  assert.equal((await call(oldPath)).status, 404);
+});

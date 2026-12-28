@@ -62,3 +62,9 @@
 `scripts/nodes.mjs` 仅在电脑上运行，通过 WSS 发送 VLESS 请求，在隧道内校验测试目标的 TLS 和 HTTP 状态。报告不含订阅凭证。导入数据由管理员提供，未经过远程证明。
 
 `admin/backup.js` 以字段白名单导出和恢复设置，对目标配置做合并。KV 修订号可识别已读到的版本冲突，无法提供全局互斥或跨键事务。
+
+## 客户端订阅
+
+`web/share.js` 在首次复制时创建独立设备。再次复制通过已登录的 `POST /admin/cloud/device-link` 获取设备链接所需的令牌。Worker 使用 KV 中该设备的私有随机摘要作为 HMAC-SHA-256 密钥，按设备 ID 签发可重复生成的版本化令牌。密钥不进入设备列表和备份。原有设备的旧令牌继续按摘要校验。重置会同时更新随机摘要和节点 UUID。
+
+`/device` 和 `/profiles` 共用 `renderProfile`。客户端专用链接始终使用指定格式，只有 `format=auto` 检查 User-Agent。未提供格式的旧订阅保持 Base64 行为。Clash 专用格式输出分块 YAML，原 `format=mihomo` 和本机线路测试配置继续使用兼容 YAML 的 JSON。订阅响应禁止缓存。

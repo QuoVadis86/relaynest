@@ -1,3 +1,4 @@
+import { deviceUrl, active } from './share.js';
 import { $, esc, notify } from './ui.js';
 import { api, copyText } from './api.js';
 import { selectedIPs } from './edges.js';
@@ -9,13 +10,13 @@ export function devices() {
 <div class="fields"><label>设备名称<input id="device-name" maxlength="40" placeholder="例如 我的手机"></label>
 <label>有效期至 · 选填<input type="datetime-local" id="expires"></label>
 <label>入口来源<select id="source"><option value="pool">跟随云端共享列表</option><option value="fixed">固定当前勾选的 IP</option><option value="dns">仅域名</option><option value="keep" hidden>保留原有固定 IP</option></select></label>
-<label>订阅格式<select id="format"><option value="base64">通用 Base64</option><option value="mihomo">Mihomo 自动优选</option><option value="uri">明文 URI</option></select></label></div>
+<label>订阅格式<select id="format"><option value="auto">自动识别客户端</option><option value="shadowrocket">小火箭 · Shadowrocket</option><option value="clash">Clash · Mihomo</option><option value="base64">通用 Base64</option><option value="mihomo">Mihomo 自动优选</option><option value="uri">明文 URI</option></select></label></div>
 <p id="source-info"></p>
 <div class="rn-row"><button class="primary" id="issue" disabled>创建设备</button><button id="cancel-edit" hidden>取消编辑</button><a class="more" href="#edges">选择入口</a></div>
-<div id="issued" class="cloud-pool" hidden><h3>请立即保存链接</h3><p>令牌只在本次签发时提供。离开页面后如需重新获取，请重置该设备。Mihomo 配置将客户端接管的全部流量交给自动组。</p>
-<div class="rn-row"><button id="copy-device" class="primary">复制订阅链接</button><button id="dismiss">已保存，隐藏链接</button></div></div>
+<div id="issued" class="cloud-pool" hidden><h3>订阅链接</h3><p>可以随时在设备列表按客户端重新复制。Mihomo 配置将客户端接管的全部流量交给自动组。</p>
+<div class="rn-row"><button id="copy-device" class="primary">复制订阅链接</button><button id="dismiss">完成</button></div></div>
 </section>
-<section><div class="panel-title"><h2>已授权设备</h2><span id="device-count" class="badge">加载中</span></div>
+<section><div class="panel-title"><h2>设备列表</h2><span id="device-count" class="badge">加载中</span></div>
 <p>停用或重置后，旧凭证无法更新订阅或建立新连接。KV 跨地区同步可能超过 60 秒，已建立的连接会保留到断开。</p>
 <div id="device-list"></div></section>`;
 }
@@ -66,7 +67,7 @@ export async function bindDevices() {
           const state = !d.enabled ? '已停用' : d.expires && d.expires <= Date.now() ? '已过期' : '已启用';
           return `<div class="rn-device" data-id="${d.id}"><div class="panel-title"><h3>${esc(d.name)}</h3><span class="badge ${state === '已启用' ? '' : 'muted'}">${state}</span></div>
  <p>${d.ips === null ? '跟随云端' : d.ips.length ? esc(d.ips.join(' · ')) : '仅域名'} · ${d.expires ? new Date(d.expires).toLocaleString() + ' 到期' : '长期有效'}</p>
- <div class="rn-row"><button data-op="edit">编辑</button><button data-op="rotate">重置令牌和 UUID</button><button data-op="${d.enabled ? 'disable' : 'enable'}">${d.enabled ? '停用' : '启用'}</button><button data-op="delete">删除</button></div></div>`;
+ ${active(d) ? `<div class="rn-row quick-links"><button data-op="auto">复制通用链接</button><button data-op="shadowrocket">复制小火箭</button><button data-op="clash">复制 Clash</button></div>` : ''}<div class="rn-row"><button data-op="edit">编辑</button><button data-op="rotate">重置令牌和 UUID</button><button data-op="${d.enabled ? 'disable' : 'enable'}">${d.enabled ? '停用' : '启用'}</button><button data-op="delete">删除</button></div></div>`;
         })
         .join('') || '<p class="empty">还没有设备。可以为手机和电脑分别创建订阅。</p>';
   }
@@ -82,7 +83,6 @@ export async function bindDevices() {
   };
   $('#cancel-edit').onclick = () => reset();
   async function save(action, d, fields = {}) {
-    if (!issued.hidden && !confirm('继续将隐藏刚签发的链接。确认已保存？')) return;
     issue.disabled = true;
     list.inert = true;
     try {
@@ -96,7 +96,7 @@ export async function bindDevices() {
         link.searchParams.set('id', result.device.id);
         link.searchParams.set('token', result.token);
         issued.hidden = false;
-        $('h3', issued).textContent = result.device.name + ' · 请立即保存链接';
+        $('h3', issued).textContent = result.device.name + ' · 订阅已生成';
         issued.scrollIntoView({ block: 'center' });
       }
       reset();
@@ -133,6 +133,16 @@ export async function bindDevices() {
     if (!b) return;
     const d = rows.find((v) => v.id === b.closest('[data-id]').dataset.id),
       action = b.dataset.op;
+    if (['auto', 'shadowrocket', 'clash'].includes(action)) {
+      b.disabled = true;
+      api('cloud/device-link', { id: d.id })
+        .then(({ token }) => {
+          if (root.isConnected) return copyText(deviceUrl(d.id, token, action));
+        })
+        .catch((e) => notify(e.message, true))
+        .finally(() => (b.disabled = false));
+      return;
+    }
     if (action === 'edit') {
       reset(d);
       name.focus();

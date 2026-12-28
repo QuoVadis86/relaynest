@@ -1,5 +1,5 @@
 import { getPool, savePool, InputError, check } from './store.js';
-import { listDevices, changeDevice } from './devices.js';
+import { deviceLink, listDevices, changeDevice } from './devices.js';
 import { readHistory, recordTest } from './history.js';
 import { backup, restore } from './backup.js';
 
@@ -25,7 +25,10 @@ export async function handleCloud(request, kv, path, url, host) {
     }
     let result;
     if (path === 'pool') result = read ? await getPool(kv) : await savePool(kv, input);
-    else if (path === 'devices') result = read ? await listDevices(kv) : await changeDevice(kv, input);
+    else if (path === 'device-link') {
+      check(!read, '请使用 POST', 405);
+      result = await deviceLink(kv, input);
+    } else if (path === 'devices') result = read ? await listDevices(kv) : await changeDevice(kv, input);
     else if (path === 'history')
       result = read ? await readHistory(kv) : await recordTest(kv, input, url.hostname, host);
     else if (path === 'backup') result = read ? await backup(kv) : await restore(kv, input);

@@ -9,6 +9,31 @@ async function hash(token) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
   return btoa(String.fromCharCode(...new Uint8Array(bytes)));
 }
+// A device's existing random token digest is private KV data. Use it as a
+// per-device signing key so a logged-in user can reissue the same link without
+// storing a plaintext token or invalidating pre-upgrade subscriptions.
+async function shareToken(d, supplied) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(d.digest),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify'],
+  );
+  const message = enc.encode('RelayNest/device/v1/' + d.id);
+  if (supplied) {
+    const bytes = Uint8Array.from(supplied.slice(3).match(/../g), (hex) => parseInt(hex, 16));
+    return crypto.subtle.verify('HMAC', key, bytes, message);
+  }
+  const mac = await crypto.subtle.sign('HMAC', key, message);
+  return 'v1.' + Array.from(new Uint8Array(mac), (v) => v.toString(16).padStart(2, '0')).join('');
+}
+export async function deviceLink(kv, { id }) {
+  const d = await activeDevice(kv, id);
+  check(d, '设备不存在、已停用或已过期，请刷新', 409);
+  return { token: await shareToken(d) };
+}
 export async function listDevices(kv) {
   return (await listMetadata(kv, prefix, 1000)).sort((a, b) => b.created - a.created);
 }
@@ -55,7 +80,7 @@ export async function changeDevice(kv, input) {
   device.version = random();
   const { digest, uuid, ...metadata } = device;
   await kv.put(prefix + device.id, JSON.stringify(device), { metadata });
-  return { device: metadata, token };
+  return { device: metadata, token: token ? await shareToken(device) : undefined };
 }
 export async function activeDevice(kv, id) {
   if (!kv || !validId(id)) return null;
@@ -72,14 +97,23 @@ export async function deviceProfile({ request, url, env, host }) {
     request.method !== 'GET' ||
     url.protocol !== 'https:' ||
     !token ||
-    !/^[a-f0-9]{64}$/.test(token)
+    !/^(?:v1\.)?[a-f0-9]{64}$/.test(token)
   )
     return denied();
   try {
     const d = await activeDevice(env.KV, id);
-    if (!d || (await hash(token)) !== d.digest) return denied();
+    if (!d) return denied();
+    const valid = token.startsWith('v1.') ? await shareToken(d, token) : (await hash(token)) === d.digest;
+    if (!valid) return denied();
     const ips = d.ips ?? (await getPool(env.KV)).ips;
-    return renderProfile(host, d.uuid, ips, url.searchParams.get('format') ?? 'base64', '/rn-device/' + id);
+    return renderProfile(
+      host,
+      d.uuid,
+      ips,
+      url.searchParams.get('format') ?? 'base64',
+      '/rn-device/' + id,
+      request.headers.get('User-Agent'),
+    );
   } catch {
     return new Response('Unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
