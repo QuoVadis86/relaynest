@@ -66,7 +66,9 @@ node -p "crypto.randomUUID()"
 ### 绑定 KV
 
 1. 在 Cloudflare 创建单独的 KV 命名空间。已有 RelayNest 数据时复用原命名空间，切换前先备份。不同部署不要共用一个命名空间。
-2. 手动部署时，在 Worker 的绑定中添加 KV 命名空间，**变量名必须为 `KV`**。用 Git 自动部署时，在 [wrangler.toml](wrangler.toml) 中取消以下三行的注释并填入真实命名空间 ID，随代码部署。详见 [Cloudflare KV 绑定说明](https://developers.cloudflare.com/kv/concepts/kv-bindings/)。
+2. 手动部署时，在 Worker 的绑定中添加 KV 命名空间，**变量名必须为 `KV`**。使用 Git 自动部署时，请执行下面的步骤。**手动添加的绑定可能在下次部署时丢失。** [Wrangler 的 keep_vars](https://developers.cloudflare.com/workers/wrangler/configuration/#top-level-only-keys) 用于保留变量。KV 绑定需要单独声明。详见 [Cloudflare KV 绑定说明](https://developers.cloudflare.com/kv/concepts/kv-bindings/)。
+3. 使用公开仓库时，在 Worker 的「设置 → 构建」中添加构建变量 `RELAYNEST_KV_ID`，值为原命名空间的 32 位十六进制 ID。将构建命令设为 `node scripts/prepare-kv.mjs`，部署命令设为 `npx wrangler deploy --config wrangler.kv.toml`。构建生成的配置不提交到 Git。变量缺失或格式错误会中止构建。下次部署后检查「设置 → 绑定」中 `KV` 仍指向原命名空间。若之前绑定丢失，恢复时请使用原 ID，避免新建空库。
+4. 自行管理部署配置时，也可在 [wrangler.toml](wrangler.toml) 中直接声明绑定，仍用默认构建和部署命令。请选择其中一种方式。
 
 ```toml
 [[kv_namespaces]]
@@ -74,7 +76,7 @@ binding = "KV"
 id = "替换为你的命名空间 ID"
 ```
 
-3. 重新打开 `/admin`，概览中 Cloudflare KV 应显示「已绑定」。设备订阅只需要 `ADMIN` 和 KV，原有的 `/profiles` 仍需要 `PROFILE_TOKEN`。
+5. 重新打开 `/admin`，概览中 Cloudflare KV 应显示「已绑定」。设备订阅只需要 `ADMIN` 和 KV，原有的 `/profiles` 仍需要 `PROFILE_TOKEN`。
 
 ### 手机和电脑分别授权
 

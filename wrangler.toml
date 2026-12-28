@@ -3,7 +3,8 @@ main = "dist/_worker.js"
 compatibility_date = "2025-11-04"
 keep_vars = true
 
-# Optional. Uncomment all three lines and use the namespace ID from Cloudflare.
+# For KV in Workers Builds, see README and scripts/prepare-kv.mjs.
+# Alternatively uncomment all three lines and set the namespace ID locally.
 # [[kv_namespaces]]
 # binding = "KV"
 # id = ""
