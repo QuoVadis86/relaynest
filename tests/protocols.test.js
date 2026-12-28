@@ -54,7 +54,6 @@ test('dial settings are isolated per request', async () => {
   assert.equal(next.TCP并发拨号数, 2);
   assert.ok(!next.SOCKS5白名单.includes('test.example.org'));
   assert.equal(next.预加载竞速拨号, false);
-  assert.equal(next.localProbe, false);
 });
 test('the Worker generates a single local VLESS link and validates hostnames', () => {
   const url = new URL(profileLink('edge.example.org', uuid));

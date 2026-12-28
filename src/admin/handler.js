@@ -1,3 +1,5 @@
+import { parseEdges } from '../subscriptions/edges.js';
+import { mihomoProfile } from '../subscriptions/mihomo.js';
 // Adapted from cmliu/edgetunnel on 2026-12-28. See LICENSE and README.upstream.md.
 import { MD5MD5 } from '../core/encoding.js';
 import { getCloudflareUsage } from './usage.js';
@@ -13,7 +15,7 @@ import { concatChunks } from '../core/bytes.js';
 import { loadConfig } from '../config/load.js';
 import { 请求日志记录 } from './audit.js';
 import { consolePage } from '../http/console.js';
-import { profileLink } from '../subscriptions/profiles.js';
+import { dnsName, profileLink } from '../subscriptions/profiles.js';
 
 async function handleAdmin({
   request,
@@ -39,6 +41,17 @@ async function handleAdmin({
   // 没有cookie或cookie错误，跳转到/login页面
   if (!authCookie || authCookie !== (await MD5MD5(UA + 加密秘钥 + 管理员密码)))
     return new Response('重定向中...', { status: 302, headers: { Location: '/login' } });
+
+  if (访问路径 === 'admin/mihomo' && request.method === 'POST') {
+    if (request.headers.get('X-Console') !== '1') return new Response(null, { status: 403 });
+    try {
+      const { ips } = await request.json();
+      const config = mihomoProfile(dnsName(host), userID, parseEdges(ips));
+      return Response.json({ config }, { headers: { 'Cache-Control': 'private, no-store' } });
+    } catch {
+      return Response.json({ error: '检查域名及候选地址' }, { status: 400 });
+    }
+  }
   const hasKV = typeof env.KV?.get === 'function';
   if (访问路径 === 'admin/status.json' || 访问路径 === 'admin/profile-url') {
     const available = Boolean(env.ADMIN && env.PROFILE_TOKEN?.length >= 32);

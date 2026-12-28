@@ -9,6 +9,7 @@
     "format": "prettier --write src web scripts tests _worker.js",
     "pretest": "npm run build",
     "test:web": "npm run build && node tests/browser.mjs",
+    "measure": "node scripts/measure.mjs",
     "preview": "npm run build && node scripts/preview.mjs"
   },
   "devDependencies": {

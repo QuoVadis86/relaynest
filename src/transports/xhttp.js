@@ -1,6 +1,5 @@
 // Adapted from cmliu/edgetunnel on 2026-12-28. See LICENSE and README.upstream.md.
 import { 获取本机标识 } from './identity.js';
-import { isSpeedTestSite, 构造本地204响应 } from '../net/probes.js';
 import { 失效TCP连接世代, 有效数据长度, closeSocketQuietly } from '../net/sockets.js';
 import { forwardTcp } from '../net/tcp.js';
 import { log } from '../core/log.js';
@@ -67,19 +66,6 @@ async function handleXHttp(request, yourUUID, 反代上下文 = {}) {
       reader.releaseLock();
     } catch (e) {}
     return new Response('Invalid request', { status: 400 });
-  }
-  if (反代上下文.options.localProbe && isSpeedTestSite(首包.hostname) && 反代上下文.代理类型 === null) {
-    try {
-      reader.releaseLock();
-    } catch (e) {}
-    return new Response(构造本地204响应(首包.respHeader), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/octet-stream',
-        'X-Accel-Buffering': 'no',
-        'Cache-Control': 'no-store',
-      },
-    });
   }
   if (首包.isUDP && 首包.协议 !== 'trojan' && 首包.port !== 53) {
     try {

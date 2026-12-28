@@ -771,3 +771,159 @@ em {
     font-size: 12px;
   }
 }
+
+.metrics,
+.ip-list,
+.sample-row {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+}
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.metrics > div,
+.ip-list .check {
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+.metrics span,
+#progress,
+.sample span,
+#count {
+  font-size: 12px;
+  color: var(--sub);
+}
+.metrics b {
+  display: block;
+  font-size: clamp(16px, 1.7vw, 24px);
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+.metrics > div:first-child b {
+  color: var(--accent);
+}
+.sample-row {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+.sample {
+  text-align: center;
+}
+.sample svg {
+  width: 100%;
+  height: 46px;
+  display: block;
+  stroke: none;
+  fill: var(--line);
+  margin-bottom: 6px;
+}
+.sample.measured svg {
+  fill: var(--accent);
+}
+.sample.failed svg {
+  fill: #ea907a;
+}
+.ip-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ip-list .check {
+  font:
+    14px ui-monospace,
+    Consolas,
+    monospace;
+  border: 1px solid var(--line);
+  letter-spacing: -0.2px;
+  gap: 10px;
+}
+.ip-list .check:has(:checked) {
+  background: var(--tint);
+  border-color: var(--tint);
+}
+#count {
+  font-weight: 400;
+  margin-left: 8px;
+}
+.add-ip,
+.edge-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.add-ip input#ip {
+  margin: 0;
+  min-width: 100px;
+  flex: 1;
+}
+.edge-actions {
+  margin-top: 22px;
+}
+@media (max-width: 1060px) {
+  .ip-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ip-list,
+  .metrics {
+    gap: 8px;
+  }
+  .ip-list .check {
+    padding: 12px 6px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .sample-row {
+    gap: 5px;
+  }
+  .sample span {
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+  .edge-actions button {
+    width: 100%;
+  }
+  .panel-title button {
+    padding: 8px 10px;
+  }
+}
+@media (max-width: 395px) {
+  .ip-list {
+    grid-template-columns: 1fr;
+  }
+  .ip-list .check {
+    padding: 12px;
+    font-size: 14px;
+  }
+}
+
+.compare {
+  margin-top: 18px;
+}
+.compare summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.compare p {
+  margin: 12px 0;
+}
+.compare code {
+  display: block;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 8px;
+  margin-bottom: 12px;
+  user-select: all;
+}
+.compare .add-ip input#ranking {
+  margin: 0;
+  flex: 1;
+  min-width: 110px;
+}

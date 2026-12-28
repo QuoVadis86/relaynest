@@ -1,4 +1,6 @@
-function dnsName(input) {
+import { parseEdges } from './edges.js';
+import { mihomoProfile } from './mihomo.js';
+export function dnsName(input) {
   if (
     typeof input !== 'string' ||
     input.length > 253 ||
@@ -9,7 +11,7 @@ function dnsName(input) {
   return input.toLowerCase();
 }
 
-export function profileLink(host, uuid) {
+export function profileLink(host, uuid, edge = null) {
   const domain = dnsName(host);
   const query = new URLSearchParams({
     security: 'tls',
@@ -19,7 +21,7 @@ export function profileLink(host, uuid) {
     sni: domain,
     path: '/',
   });
-  return `vless://${uuid}@${domain}:443?${query}#VLESS-WS`;
+  return `vless://${uuid}@${edge ?? domain}:443?${query}#VLESS-WS${edge ? '-' + edge : ''}`;
 }
 
 export function serveProfiles({ request, url, env, host, userID }) {
@@ -42,9 +44,24 @@ export function serveProfiles({ request, url, env, host, userID }) {
     return reply('Not found', 404);
   }
   const format = url.searchParams.get('format') ?? 'base64';
-  if (format !== 'base64' && format !== 'uri') return reply('Unknown format', 400);
+  if (!['uri', 'base64', 'mihomo'].includes(format)) return reply('Unknown format', 400);
+
+  let ips;
   try {
-    const text = profileLink(host, userID);
+    ips = parseEdges(url.searchParams.get('ips'));
+  } catch {
+    return reply('Invalid Cloudflare addresses', 400);
+  }
+  try {
+    const domain = dnsName(host);
+    if (format === 'mihomo') {
+      headers['Content-Type'] = 'application/x-yaml; charset=utf-8';
+      headers['Content-Disposition'] = 'attachment; filename="RelayNest.yaml"';
+      return reply(mihomoProfile(domain, userID, ips), 200);
+    }
+    const text = [profileLink(domain, userID), ...ips.map((ip) => profileLink(domain, userID, ip))].join(
+      '\n',
+    );
     return reply(format === 'uri' ? text : btoa(text), 200);
   } catch {
     return reply('Invalid profile configuration', 503);

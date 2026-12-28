@@ -12,7 +12,6 @@ const 默认白名单 = [
 async function dialOptions(env, request) {
   const extra = env.GO2SOCKS5 ? await 整理成数组(env.GO2SOCKS5) : [];
   return {
-    localProbe: env.LOCAL_PROBE === '1',
     SOCKS5白名单: [...new Set([...默认白名单, ...extra])],
     TCP并发拨号数: Math.max(
       1,

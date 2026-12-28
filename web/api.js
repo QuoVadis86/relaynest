@@ -22,6 +22,9 @@ export async function copy(id, cfg) {
     text = url + (id === 'uri' ? '&format=uri' : '');
   } else if (id === 'node') text = cfg.LINK;
   else text = location.origin + '/sub?target=' + id + '&token=' + encodeURIComponent(cfg.优选订阅生成.TOKEN);
+  return copyText(text);
+}
+export async function copyText(text) {
   if (!text) throw Error('当前没有可用的链接');
   try {
     await navigator.clipboard.writeText(text);

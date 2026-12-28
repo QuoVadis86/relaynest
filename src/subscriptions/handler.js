@@ -1,3 +1,4 @@
+import { uniqueAddresses } from './edges.js';
 import { detectCarrier } from '../core/carrier.js';
 // Adapted from cmliu/edgetunnel on 2026-12-28. See LICENSE and README.upstream.md.
 import { MD5MD5, base64SecretEncode, 整理成数组 } from '../core/encoding.js';
@@ -180,7 +181,7 @@ async function handleSubscription({ host, userID, env, url, UA, options, ctx, re
       const { type: 传输协议, 路径字段名, 域名字段名 } = 获取传输协议配置(config_JSON);
       订阅内容 =
         其他节点LINK +
-        完整优选IP
+        uniqueAddresses(完整优选IP.map((value) => value.trim()))
           .map((原始地址) => {
             // 统一正则: 匹配 域名/IPv4/IPv6地址 + 可选端口 + 可选备注
             // 示例:

@@ -1,3 +1,4 @@
+import { edgePage, bindEdges, stopMeasurement } from './edges.js';
 import { $, app, view, brand, icon, draw, notify } from './ui.js';
 import { landing } from './login.js';
 import { pages, labels } from './pages.js';
@@ -10,6 +11,7 @@ let cfg,
   loading = false;
 const nav = {
   overview: ['grid', '概览'],
+  edges: ['bolt', 'IP 优选'],
   subscriptions: ['link', '订阅管理'],
   settings: ['node', '节点配置'],
   addresses: ['ip', '优选地址'],
@@ -23,7 +25,7 @@ function shell() {
  <aside>${brand}<nav>${Object.entries(nav)
    .map(
      ([id, [i, name]], n) =>
-       `${n === 0 ? '<small>工作区</small>' : n === 4 ? '<small>系统</small>' : ''}<a href="#${id}" id="go-${id}">${icon(i)}${name}</a>`,
+       `${n === 0 ? '<small>工作区</small>' : n === 5 ? '<small>系统</small>' : ''}<a href="#${id}" id="go-${id}">${icon(i)}${name}</a>`,
    )
    .join('')}</nav>
  <div class="account"><b> A </b><div>管理员<span>Administrator</span></div><a href="/logout" title="退出登录" aria-label="退出登录">${icon('exit')}</a></div></aside>
@@ -89,6 +91,7 @@ function showSource() {
   }
 }
 function render() {
+  stopMeasurement();
   dirty = false;
   const requested = location.hash.slice(1);
   const id =
@@ -103,10 +106,11 @@ function render() {
     else el.removeAttribute('aria-current');
   }
   const screens = pages(cfg, status, logs);
-  const page = screens[id];
+  const page = id === 'edges' ? () => edgePage(status) : screens[id];
   $('#main').innerHTML = page();
   window.scrollTo(0, 0);
   draw();
+  if (id === 'edges') bindEdges();
   if (id === 'logs') {
     let count = 40;
     const filter = () => {

@@ -7,7 +7,6 @@ import { forwardDns } from '../net/dns-forward.js';
 import { asBytes } from '../core/bytes.js';
 import { parseTrojanRequest } from '../protocols/trojan.js';
 import { log } from '../core/log.js';
-import { isSpeedTestSite, 构造本地204响应 } from '../net/probes.js';
 import { forwardTcp } from '../net/tcp.js';
 import { parseVlessRequest } from '../protocols/vless.js';
 
@@ -236,14 +235,6 @@ async function handleGrpc(request, yourUUID, 反代上下文 = {}) {
                   if (解析结果?.hasError) throw new Error(解析结果.message || 'Invalid trojan request');
                   const { port, hostname, rawClientData, isUDP } = 解析结果;
                   log(`[gRPC] 木马首包: ${hostname}:${port} | UDP: ${isUDP ? '是' : '否'}`);
-                  if (
-                    反代上下文.options.localProbe &&
-                    isSpeedTestSite(hostname) &&
-                    反代上下文.代理类型 === null
-                  ) {
-                    grpcBridge.send(构造本地204响应());
-                    return;
-                  }
                   if (isUDP) {
                     isDnsQuery = true;
                     木马UDP上下文.目标主机 = hostname;
@@ -274,14 +265,6 @@ async function handleGrpc(request, yourUUID, 反代上下文 = {}) {
                   const { port, hostname, version, isUDP, rawClientData } = 解析结果;
                   log(`[gRPC] 魏烈思首包: ${hostname}:${port} | UDP: ${isUDP ? '是' : '否'}`);
                   const respHeader = new Uint8Array([version, 0]);
-                  if (
-                    反代上下文.options.localProbe &&
-                    isSpeedTestSite(hostname) &&
-                    反代上下文.代理类型 === null
-                  ) {
-                    grpcBridge.send(构造本地204响应(respHeader));
-                    return;
-                  }
                   if (isUDP) {
                     if (port !== 53) throw new Error('UDP is not supported');
                     isDnsQuery = true;

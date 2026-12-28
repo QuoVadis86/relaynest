@@ -48,7 +48,7 @@ for (const withKV of [false, true]) {
     const capture = async (name) => {
       if (!process.env.CAPTURE || withKV) return;
       await mkdir('docs/images', { recursive: true });
-      await page.screenshot({ path: 'docs/images/' + name + '.png' });
+      await page.screenshot({ fullPage: name === 'edges', path: 'docs/images/' + name + '.png' });
     };
     const click = (selector) => page.locator(selector).click();
     const checkWidth = async () =>
@@ -66,6 +66,64 @@ for (const withKV of [false, true]) {
     await checkWidth();
     assert.equal(await page.locator('aside .brand').innerText(), 'RelayNest');
     await capture('overview');
+    await click('#go-edges');
+    await page.waitForSelector('#ip-list input');
+    assert.equal(await page.locator('#ip-list input:checked').count(), 6);
+    await click('#run');
+    await page.waitForFunction(() => document.querySelector('#progress').textContent.includes('已完成'));
+    assert.equal(await page.locator('.sample.measured').count(), 7);
+    await capture('edges');
+    if (!withKV) {
+      let attempts = 0;
+      await page.route('**/ui/rtt?*', (route) => {
+        attempts++;
+        if (attempts === 2) return route.fulfill({ status: 503 });
+        if (attempts === 3) return route.fulfill({ json: { nonce: 'stale' } });
+        return route.continue();
+      });
+      await click('#run');
+      await page.waitForFunction(() => document.querySelector('#progress').textContent.includes('已完成'));
+      assert.equal(attempts, 8);
+      assert.equal(await page.locator('.sample.failed').count(), 2);
+      assert.match(await page.locator('.metrics').innerText(), /5 \/ 7/);
+      await page.unroute('**/ui/rtt?*');
+    }
+    await click('#ip-list input:first-child >> nth=0');
+    const selected = await page
+      .locator('#ip-list input:checked')
+      .evaluateAll((items) => items.map((el) => el.value));
+    assert.equal(selected.length, 5);
+    await click('#go-subscriptions');
+    await page.waitForSelector('[data-copy=private]');
+    await click('#go-edges');
+    await page.waitForSelector('#ip-list input');
+    assert.equal(await page.locator('#ip-list input:checked').count(), 5);
+    const download = page.waitForEvent('download');
+    await click('#download');
+    const yaml = await download;
+    assert.equal(yaml.suggestedFilename(), 'RelayNest.yaml');
+    const local = JSON.parse(await (await import('node:fs/promises')).readFile(await yaml.path(), 'utf8'));
+    assert.deepEqual(
+      local.proxies.slice(1).map((p) => p.server),
+      selected,
+    );
+    await click('#auto-sub');
+    await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('format=mihomo'));
+    const auto = await page.evaluate(async () => (await fetch(await navigator.clipboard.readText())).json());
+    assert.deepEqual(local, auto);
+    await click('#run');
+    await click('#run');
+    await page.waitForFunction(() => document.querySelector('#progress').textContent.includes('已停止'));
+    await page.reload();
+    await page.waitForSelector('#ip-list input');
+    assert.equal(await page.locator('#ip-list input:checked').count(), 5);
+
+    await click('.compare summary');
+    await page.fill('#ranking', '172.64.0.1, 104.24.0.2,172.64.0.1');
+    await click('#apply');
+    assert.equal(await page.locator('#ip-list input:checked').count(), 2);
+    await click('#shuffle');
+    assert.equal(await page.locator('#ip-list input:checked').count(), 6);
     await click('#go-subscriptions');
     await click('[data-copy=private]');
     await page.waitForSelector('#toast:not([hidden])');
@@ -116,8 +174,8 @@ for (const withKV of [false, true]) {
     await page.waitForTimeout(120);
     await capture('mobile');
     for (const id of withKV
-      ? ['subscriptions', 'settings', 'addresses', 'integrations', 'guide', 'logs', 'overview']
-      : ['subscriptions', 'guide', 'overview']) {
+      ? ['edges', 'subscriptions', 'settings', 'addresses', 'integrations', 'guide', 'logs', 'overview']
+      : ['edges', 'subscriptions', 'guide', 'overview']) {
       await click('#menu');
       await click('#go-' + id);
       await page.waitForSelector('#go-' + id + '[aria-current]', { state: 'attached' });

@@ -2,7 +2,7 @@
 
 RelayNest 把 VLESS 转发、登录页面、管理控制台和私有订阅打包到一个 Cloudflare Worker。单节点只需要设置 `ADMIN`。不需要 VPS、Docker、KV、独立后台或第三方订阅转换服务。
 
-[本地预览](#本地预览) · [部署](#部署) · [导入订阅](#导入订阅) · [配置表](#配置表) · [常见问题](#常见问题) · [架构](docs/architecture.md)
+[本地预览](#本地预览) · [部署](#部署) · [导入订阅](#导入订阅) · [IP 优选](#ip-优选与延迟测试) · [配置表](#配置表) · [常见问题](#常见问题) · [架构](docs/architecture.md)
 
 ![RelayNest 控制台概览，使用本地测试数据](docs/images/overview.png)
 
@@ -61,18 +61,45 @@ node -p "crypto.randomUUID()"
 
 ## 导入订阅
 
-在「订阅管理」中复制私有订阅，添加到手机和电脑的客户端中。两个格式都由当前 Worker 本地生成，包含同一个 VLESS / WebSocket / TLS 节点，默认使用 443 端口。
+在「订阅管理」中复制私有订阅，添加到手机和电脑的客户端中。以下格式都由当前 Worker 本地生成，默认包含一个 VLESS / WebSocket / TLS 节点，默认使用 443 端口。
 
 | 选择 | 请求路径 | 返回内容 |
 | --- | --- | --- |
 | Base64 订阅 | `/profiles?token=<PROFILE_TOKEN>` | Base64 编码的分享链接 |
 | 明文订阅 | `/profiles?token=<PROFILE_TOKEN>&format=uri` | 可直接导入的 URI |
+| Mihomo 配置 | `/profiles?token=<PROFILE_TOKEN>&format=mihomo` | 带自动优选策略组的 YAML 配置 |
 
 **把订阅链接和单节点链接当作密码保管。** 更换令牌只能撤销已分享的订阅地址。需要撤销已经导入的节点时，还应更换 UUID。
 
+## IP 优选与延迟测试
+
+打开控制台的「IP 优选」。如果客户端支持 Mihomo，可以直接点「下载自动优选配置」，将 `RelayNest.yaml` 作为独立配置导入，在 RelayNest 策略组中查看各节点延迟。只需设置 `ADMIN`。**该配置用 `MATCH,RelayNest` 将客户端接管的流量全部交给自动组。** 已有自定义分流规则时，建议先备份原配置。
+
+| 你想知道什么 | 使用方式 | 测量范围 |
+| --- | --- | --- |
+| 当前网络访问 Worker 快吗？ | 点「开始测试」 | 浏览器到当前域名的 HTTPS 往返，可能复用连接。预热一次，再测 7 次，显示成功次数、最低、最高和中位延迟。失败不计为 0 ms |
+| 哪个 IP 建连更稳？ | 展开「在电脑上逐个测 IP」，在本机运行显示的命令 | 每个 IP 独立建连 3 次，包含 TCP、TLS 和 Worker 响应，使用原域名校验证书 |
+| 哪条 VLESS 线路实际可用？ | 下载自动优选配置，或复制自动优选订阅 | [Mihomo 的 url-test 策略组](https://wiki.metacubex.one/en/config/proxy-groups/url-test/) 通过各节点请求 `https://www.gstatic.com/generate_204`，期望返回 204。每 5 分钟复测，超时 5 秒，切换容差 30 ms |
+
+![IP 优选和入口延迟，本地回环测试示例](docs/images/edges.png)
+
+候选列表默认从内置的部分 [Cloudflare IPv4 网段](https://www.cloudflare.com/ips-v4/) 分散抽取 6 个地址，最多选 12 个。生成配置时保留原域名节点，用同一个 UUID、TLS 域名和 WebSocket Host 连接 443 端口。不同入口可能到达同一机房，出口也可能相同。建议在日常使用的 Wi-Fi 或移动网络下分别测试。延迟仅反映本次请求到对应目标的耗时，不能预测下载速度。
+
+### 可选的电脑端入口测试
+
+在仓库根目录运行以下命令，将示例域名换成自己的 Worker 域名。省略 IP 列表时自动抽取 6 个候选。要比较页面中选中的地址，直接使用页面生成的完整命令。
+
+```sh
+npm run measure -- https://worker.example.com
+```
+
+命令只在本机运行，先验证域名响应，再同时测试最多 2 个入口。每次请求限时 3.5 秒，只携带随机校验值。结果先按成功次数降序，再按中位延迟升序排列。至少成功 2 次才会进入推荐列表，最多推荐 3 个。将末行的 IP 粘贴到页面，点「替换列表」后重新导出即可。若全部失败，请尝试原域名节点。
+
+设置 `PROFILE_TOKEN` 后，还可复制自动优选订阅或通用多节点订阅。后者只列出节点。勾选结果保存在当前浏览器，复制的链接通过 `ips` 参数固定地址，修改后需要重新复制。配置文件、订阅链接和节点链接均含凭证，请勿公开。
+
 ## 控制台
 
-未绑定 KV 时提供概览、订阅管理和使用指南。只有需要保存配置、地址和日志时，才需要为同一个 Worker 绑定名称为 `KV` 的 Cloudflare KV 命名空间。绑定后会自动显示额外的菜单。
+未绑定 KV 时提供概览、IP 优选、订阅管理和使用指南。只有需要保存配置、地址和日志时，才需要为同一个 Worker 绑定名称为 `KV` 的 Cloudflare KV 命名空间。绑定后会自动显示额外的菜单。
 
 - **概览** 显示 Worker 域名、本次请求的边缘机房、协议设置和近期操作。状态来自配置，实际连通性请在客户端确认。
 - **节点配置** 调整优选订阅的协议、传输、路径、更新间隔及转换服务。Shadowsocks 在此界面固定使用 WebSocket。
@@ -82,7 +109,7 @@ node -p "crypto.randomUUID()"
 
 管理页的脚本、样式、图标均随 Worker 构建。默认转发使用 Worker 的 TCP 出站能力，DNS 转发使用 [Cloudflare DNS over HTTPS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-wireformat/)。不再自动连接上游项目的代理或下载远程 IP 表。
 
-KV 模式下的优选订阅 `/sub` 和私有订阅 `/profiles` 彼此独立。优选订阅的通用格式默认在本地生成。Clash、sing-box 格式转换会调用外部服务。外部地址源、上游代理、用量查询和 Telegram 通知也会访问相应服务。只使用单 Worker 时无需配置这些功能。
+KV 模式下的优选订阅 `/sub` 和私有订阅 `/profiles` 彼此独立。优选订阅的通用格式默认在本地生成。旧版 `/sub` 的 Clash、sing-box 格式转换会调用外部服务。「IP 优选」的 Mihomo 配置由 Worker 直接生成。外部地址源、上游代理、用量查询和 Telegram 通知也会访问相应服务。只使用单 Worker 时无需配置这些功能。
 
 ## 配置表
 
@@ -94,7 +121,6 @@ KV 模式下的优选订阅 `/sub` 和私有订阅 `/profiles` 彼此独立。�
 | `HOST` | 变量 | 可选。默认使用请求域名，私有订阅使用列表首个域名 |
 | `KV` | KV 绑定 | 可选，保存后台设置、优选地址、服务集成和日志 |
 | `OFF_LOG` | 变量 | 设为 1 关闭 KV 操作日志，通知另行控制 |
-| `LOCAL_PROBE` | 变量 | 默认关闭。设为 1 时，部分测速域名会直接收到本地 204 响应 |
 
 ## 常见问题
 
@@ -118,10 +144,11 @@ KV 模式下的优选订阅 `/sub` 和私有订阅 `/profiles` 彼此独立。�
 
 | 命令 | 工作内容 |
 | --- | --- |
+| `npm run measure -- https://worker.example.com` | 在电脑上比较入口，需换成已部署的 Worker 域名 |
 | `npm run build` | 打包 Web 界面和 Worker，输出 `dist/_worker.js` |
 | `npm run format` | 格式化前后端和测试代码 |
 | `npm run check` | 检查格式、重新构建、运行协议和 Workers 集成测试 |
-| `npm run test:web` | 使用本机 Chrome 测试登录、复制、配置持久化、移动导航和退出。可设 BROWSER_CHANNEL 为 msedge |
+| `npm run test:web` | 使用本机 Chrome 测试登录、延迟采样、失败处理、配置下载、复制、配置持久化、移动导航和退出。可设 BROWSER_CHANNEL 为 msedge |
 
 详见 [目录职责和请求路径](docs/architecture.md)。本地回环测试不覆盖公网路由、真实账户、证书续期或所有设备的客户端兼容性。
 

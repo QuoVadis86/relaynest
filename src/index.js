@@ -26,6 +26,15 @@ export default {
       请求URL文本 = 请求URL主体部分.replace(/%3f/i, '?') + 请求URL锚点部分;
     }
     const url = new URL(请求URL文本);
+    if (url.pathname === '/ui/rtt') {
+      const nonce = url.searchParams.get('id');
+      if (request.method !== 'GET' || !/^[a-f0-9-]{36}$/.test(nonce || ''))
+        return new Response(null, { status: 400 });
+      return Response.json(
+        { nonce, colo: request.cf?.colo ?? '' },
+        { headers: { 'Cache-Control': 'no-store, no-transform' } },
+      );
+    }
     if (url.pathname.startsWith('/ui/')) return consoleAsset(url.pathname);
     const UA = request.headers.get('User-Agent') || 'null';
     const upgradeHeader = (request.headers.get('Upgrade') || '').toLowerCase(),

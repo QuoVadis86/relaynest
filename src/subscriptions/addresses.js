@@ -1,32 +1,15 @@
+import { sampleEdges } from './edges.js';
 // Adapted from cmliu/edgetunnel on 2026-12-28. See LICENSE and README.upstream.md.
 import { 汇聚订阅_UA, EDT_版本号 } from '../core/constants.js';
 import { 整理成数组 } from '../core/encoding.js';
 
 async function 生成随机IP(request, count = 16, 指定端口 = -1) {
-  // Sample locally from the original built-in Cloudflare range. No remote IP feed is required.
-  const cidrList = ['104.16.0.0/13'];
-  const cfname = 'CF入口';
-  const cfport = [443, 2053, 2083, 2087, 2096, 8443];
-  const generateRandomIPFromCIDR = (cidr) => {
-    const [baseIP, prefixLength] = cidr.split('/'),
-      prefix = parseInt(prefixLength),
-      hostBits = 32 - prefix;
-    const ipInt = baseIP.split('.').reduce((a, p, i) => a | (parseInt(p) << (24 - i * 8)), 0);
-    const randomOffset = Math.floor(Math.random() * Math.pow(2, hostBits));
-    const mask = (0xffffffff << hostBits) >>> 0,
-      randomIP = (((ipInt & mask) >>> 0) + randomOffset) >>> 0;
-    return [
-      (randomIP >>> 24) & 0xff,
-      (randomIP >>> 16) & 0xff,
-      (randomIP >>> 8) & 0xff,
-      randomIP & 0xff,
-    ].join('.');
-  };
-  const randomIPs = Array.from({ length: count }, (_, index) => {
-    const ip = generateRandomIPFromCIDR(cidrList[Math.floor(Math.random() * cidrList.length)]);
-    const 目标端口 = 指定端口 === -1 ? cfport[Math.floor(Math.random() * cfport.length)] : 指定端口;
-    return `${ip}:${目标端口}#${cfname}${index + 1}`;
-  });
+  const amount = Number(count);
+  const port = Number(指定端口);
+  const safePort = Number.isInteger(port) && port >= 1 && port <= 65535 ? port : 443;
+  const randomIPs = sampleEdges(Number.isInteger(amount) ? Math.max(1, Math.min(amount, 200)) : 16).map(
+    (ip, index) => ip + ':' + safePort + '#CF入口' + (index + 1),
+  );
   return [randomIPs, randomIPs.join('\n')];
 }
 
