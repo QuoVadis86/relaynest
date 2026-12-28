@@ -56,6 +56,7 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page.url());
   await page.goto(base + '/admin');
   await page.waitForSelector('#login');
+  assert.match(await page.title(), /RelayNest/);
   await capture('login');
   await page.fill('input[name=password]', 'wrong');
   await click('#login .primary');
@@ -64,6 +65,7 @@ try {
   await click('#login .primary');
   await page.waitForSelector('.hero');
   await checkWidth();
+  assert.equal(await page.locator('aside .brand').innerText(), 'RelayNest');
   await capture('overview');
   await click('#go-subscriptions');
   await click('[data-copy=private]');

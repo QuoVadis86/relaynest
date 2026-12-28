@@ -1,10 +1,10 @@
-# EdgeTunnel Next
+# RelayNest
 
-在一个控制台管理 VLESS 和 Hysteria 2，把同一份私有订阅导入手机与电脑。VLESS 运行在 Cloudflare Workers 上，Hysteria 2 由独立的 UDP 服务端提供。可以先只使用 VLESS，等第二台服务准备好后再加入 HY2。
+在一个控制台管理 VLESS 和 Hysteria 2，把同一份私有订阅导入手机与电脑。VLESS 运行在 Cloudflare Workers 上，Hysteria 2 由独立的 UDP 服务端提供。只用 VLESS 时，部署一个 Worker 即可。
 
 [本地预览](#本地预览) · [部署](#部署) · [导入订阅](#导入订阅) · [配置表](#配置表) · [常见问题](#常见问题) · [架构](docs/architecture.md)
 
-![EdgeTunnel Next 控制台概览，使用本地测试数据](docs/images/overview.png)
+![RelayNest 控制台概览，使用本地测试数据](docs/images/overview.png)
 
 <details>
 <summary>查看登录页和手机界面</summary>
@@ -27,6 +27,14 @@ npm run preview
 控制台会打印仅监听本机的 HTTPS 地址和随机管理员密码。预览使用 Miniflare 临时证书和内存 KV，浏览器可能提示证书未受信任。按 Ctrl+C 停止，设置随进程清空。预览中的域名和凭证仅用于演示界面。
 
 ## 部署
+
+**同一份订阅，两个独立部署。** 上传 `dist/_worker.js` 只会部署控制台、订阅接口和 VLESS。仓库里的 `deploy/hy2/` 是独立的服务端模板，Worker 不会自动启动它。已有可用的 HY2 服务端时，直接填写连接参数即可。
+
+```text
+手机 / 电脑 ── 获取订阅 ──→ RelayNest Worker /profiles
+          ├─ 选择 VLESS ─→ edge.example.org  → Cloudflare Worker
+          └─ 选择 HY2 ───→ quic.example.org  → 独立 HY2 服务端
+```
 
 ### 1. 构建 Worker
 

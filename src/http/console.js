@@ -29,7 +29,7 @@ export function consolePage(view, status = 200) {
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#101412">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c2f776'/%3E%3Cpath d='M6 22L16 6l10 16H14l4-6' stroke='%230f1711' fill='none' stroke-width='3'/%3E%3C/svg%3E">
-<title>${title} · EdgeTunnel Next</title><link rel="stylesheet" href="/ui/styles.css">
+<title>${title} · RelayNest</title><link rel="stylesheet" href="/ui/styles.css">
 <script type="module" src="/ui/app.js"></script></head>
 <body data-view="${view}"><div id="app"><noscript>请启用 JavaScript 以使用控制台。</noscript></div>
 <div id="toast" role="status" aria-live="polite" hidden></div></body></html>`,

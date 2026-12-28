@@ -57,7 +57,7 @@ async function loadConfig(env, hostname, userID, SOCKS5白名单, UA = 'Mozilla/
           指定端口: -1,
         },
         SUB: null,
-        SUBNAME: 'edge' + 'tunnel',
+        SUBNAME: 'RelayNest',
         SUBUpdateTime: 3, // 订阅更新时间（小时）
         TOKEN: await MD5MD5(hostname + userID),
       },

@@ -25,7 +25,7 @@ const paths = {
   close: 'M5 5l14 14M19 5 5 19',
 };
 const icon = (name) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`;
-const brand = `<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M3 27 16 5h6L9 27zm11 0 10-17 3 5-4 7h7l3 5z"/></svg>EdgeTunnel <span>NEXT</span></div>`;
+const brand = `<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M3 27 16 5h6L9 27zm11 0 10-17 3 5-4 7h7l3 5z"/></svg>RelayNest</div>`;
 const esc = (v) =>
   String(v ?? '')
     .replaceAll('&', '&amp;')

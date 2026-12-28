@@ -90,7 +90,7 @@ function render() {
   const id = Object.hasOwn(nav, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
   const name = nav[id][1];
   $('#crumb').textContent = name;
-  document.title = name + ' · EdgeTunnel Next';
+  document.title = name + ' · RelayNest';
   for (const el of document.querySelectorAll('nav a')) {
     if (el.id === 'go-' + id) el.setAttribute('aria-current', 'page');
     else el.removeAttribute('aria-current');

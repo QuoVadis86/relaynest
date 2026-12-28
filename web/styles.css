@@ -149,14 +149,6 @@ small {
   fill: var(--accent);
   stroke: none;
 }
-.brand span {
-  font-size: 9px;
-  padding: 2px 4px;
-  color: var(--accent);
-  background: var(--tint);
-  border-radius: 4px;
-  letter-spacing: 1px;
-}
 aside {
   position: fixed;
   inset: 0 auto 0 0;
