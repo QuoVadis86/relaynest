@@ -1,3 +1,5 @@
+import { carrierNames } from '../core/carrier.js';
+import { getPool, poolKey } from '../subscriptions/pool.js';
 import { parseEdges } from '../subscriptions/edges.js';
 
 export class InputError extends Error {
@@ -18,14 +20,13 @@ export function validateIPs(ips) {
     throw new InputError('请检查 Cloudflare IPv4 地址，最多 12 个');
   }
 }
-export const poolKey = 'rn:pool:v1';
-export async function getPool(kv) {
-  return (await kv.get(poolKey, 'json')) ?? { ips: [], version: '', updated: 0 };
-}
-export async function savePool(kv, { ips, version }) {
+export async function savePool(kv, { ips, version, carrier = 'cf' }) {
+  check(typeof carrier === 'string' && Object.hasOwn(carrierNames, carrier), '未知运营商');
   const current = await getPool(kv);
   check(version === current.version, '云端地址已变化，请刷新后核对', 409);
-  const next = { ips: validateIPs(ips), version: crypto.randomUUID(), updated: Date.now() };
+  const next = { ...current, version: crypto.randomUUID(), updated: Date.now() };
+  if (carrier === 'cf') next.ips = validateIPs(ips);
+  else next.byCarrier[carrier] = validateIPs(ips);
   await kv.put(poolKey, JSON.stringify(next));
   return next;
 }

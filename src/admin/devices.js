@@ -1,4 +1,5 @@
-import { check, getPool, validateIPs, listMetadata } from './store.js';
+import { subscriptionEdges } from '../subscriptions/pool.js';
+import { check, validateIPs, listMetadata } from './store.js';
 import { renderProfile } from '../subscriptions/profiles.js';
 const prefix = 'rn:device:';
 const validId = (id) => typeof id === 'string' && /^[0-9a-f]{32}$/.test(id);
@@ -105,7 +106,7 @@ export async function deviceProfile({ request, url, env, host }) {
     if (!d) return denied();
     const valid = token.startsWith('v1.') ? await shareToken(d, token) : (await hash(token)) === d.digest;
     if (!valid) return denied();
-    const ips = d.ips ?? (await getPool(env.KV)).ips;
+    const ips = await subscriptionEdges(env.KV, host, d.ips, request, url);
     return renderProfile(
       host,
       d.uuid,

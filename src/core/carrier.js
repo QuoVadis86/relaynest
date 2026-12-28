@@ -28,3 +28,9 @@ export function detectCarrier(request) {
   const 命中运营商 = 运营商关键词映射.find(({ pattern }) => pattern.test(组织名称))?.code;
   return 命中运营商 || ASN运营商映射[String(cf?.asn || '')] || 'cf';
 }
+
+export const carrierNames = { cf: '通用', ct: '电信', cu: '联通', cmcc: '移动' };
+export function requestedCarrier(request, url = new URL(request.url)) {
+  const choice = url.searchParams.get('cnIspCode');
+  return Object.hasOwn(carrierNames, choice) ? choice : detectCarrier(request);
+}

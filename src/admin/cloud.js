@@ -1,4 +1,5 @@
-import { getPool, savePool, InputError, check } from './store.js';
+import { getPool } from '../subscriptions/pool.js';
+import { savePool, InputError, check } from './store.js';
 import { deviceLink, listDevices, changeDevice } from './devices.js';
 import { readHistory, recordTest } from './history.js';
 import { backup, restore } from './backup.js';

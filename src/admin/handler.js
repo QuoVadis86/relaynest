@@ -1,3 +1,4 @@
+import { detectCarrier } from '../core/carrier.js';
 import { handleCloud } from './cloud.js';
 import { parseEdges } from '../subscriptions/edges.js';
 import { mihomoProfile } from '../subscriptions/mihomo.js';
@@ -67,6 +68,8 @@ async function handleAdmin({
     }
     return Response.json({
       available,
+      carrier: detectCarrier(request),
+      host,
       hasKV,
       colo: request.cf?.colo || '',
       logging: hasKV && !['1', 'true'].includes(env.OFF_LOG),

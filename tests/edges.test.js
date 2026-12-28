@@ -1,3 +1,4 @@
+import { fetchProfile } from '../scripts/fetch-profile.mjs';
 import { probeEdge, compareEdges, workerHost } from '../scripts/measure.mjs';
 import { Miniflare } from 'miniflare';
 import { connect } from 'node:tls';
@@ -17,6 +18,7 @@ test('candidate sampler diversifies prefixes and only emits supported addresses'
   assert.equal(new Set(list.slice(0, 6).map((ip) => ip.split('.').slice(0, 2).join('.'))).size, 6);
   assert.throws(() => sampleEdges(201));
   for (const bad of [
+    '104.28.0.1',
     '127.0.0.1',
     '::1',
     '172.16.1.1',
@@ -48,8 +50,8 @@ function subscribe(format, ips) {
 }
 test('subscription keeps Host and SNI and preserves selected addresses across refreshes', async () => {
   const ips = '104.16.8.1,104.16.8.1,172.64.2.1';
-  const text = await subscribe('uri', ips).text();
-  assert.equal(text, atob(await subscribe('base64', ips).text()));
+  const text = await (await subscribe('uri', ips)).text();
+  assert.equal(text, atob(await (await subscribe('base64', ips)).text()));
   const links = text.split('\n').map((s) => new URL(s));
   assert.deepEqual(
     links.map((l) => l.hostname),
@@ -60,8 +62,10 @@ test('subscription keeps Host and SNI and preserves selected addresses across re
     assert.equal(link.searchParams.get('host'), host);
     assert.equal(link.port, '443');
   }
-  const profile = await subscribe('mihomo', ips).json();
-  const group = profile['proxy-groups'][0];
+  const profile = await (await subscribe('mihomo', ips)).json();
+  const [select, group] = profile['proxy-groups'];
+  assert.equal(select.type, 'select');
+  assert.equal(select.proxies[0], group.name);
   assert.equal(group.type, 'url-test');
   assert.equal(group['expected-status'], 204);
   assert.equal(group.lazy, false);
@@ -75,7 +79,7 @@ test('subscription keeps Host and SNI and preserves selected addresses across re
     assert.equal(node.servername, host);
     assert.equal(node.tls, true);
   }
-  assert.equal(subscribe('mihomo', 'not.an.ip').status, 400);
+  assert.equal((await subscribe('mihomo', 'not.an.ip')).status, 400);
 });
 test('failures are not zeroes, warmup does not affect the median, and cancellation stops sampling', async () => {
   assert.deepEqual(summarize([{ ms: 8 }, { ms: 9 }, { error: 'timeout' }, { ms: 21 }, { ms: 100 }]), {
@@ -148,4 +152,42 @@ test('CLI validates HTTPS and the response nonce on a real loopback Worker', asy
   assert.ok(result.ms > 0);
   const stale = (opts, cb) => local({ ...opts, path: '/ui/rtt?id=' + crypto.randomUUID() }, cb);
   await assert.rejects(probeEdge('localhost', '127.0.0.1', stale), /mismatch/);
+});
+
+test('direct download checks reachable edges without tokens before requesting the private file', async () => {
+  const raw = 'https://edge.example.org/device?id=abc&token=private&cnIspCode=ct&format=auto';
+  const checked = [];
+  const probe = async (domain, ip) => {
+    assert.equal(domain, 'edge.example.org');
+    checked.push(ip);
+    if (!ip?.startsWith('104.16.205.')) throw Error('unavailable');
+  };
+  const get = async (url, ip) => {
+    assert.ok(checked.includes(ip));
+    assert.ok(ip.startsWith('104.16.205.'));
+    assert.equal(url.hostname, host);
+    assert.equal(url.searchParams.get('token'), 'private');
+    return url.searchParams.get('format') === 'clash' ? 'proxies:\nproxy-groups:\n' : 'vless://example';
+  };
+  assert.equal((await fetchProfile(raw, probe, get)).ext, 'yaml');
+  assert.equal((await fetchProfile(raw.replace('auto', 'shadowrocket'), probe, get)).ext, 'txt');
+  await assert.rejects(fetchProfile(raw, probe, async () => '<html>unauthorized</html>'));
+  for (const invalid of [
+    'http://a.test/profiles?token=abc',
+    'https://a.test:8800/device?token=abc',
+    'https://a.test/login?token=abc',
+    'https://user@a.test/device?token=abc',
+  ]) {
+    let requested = false;
+    await assert.rejects(
+      fetchProfile(
+        invalid,
+        async () => {
+          requested = true;
+        },
+        get,
+      ),
+    );
+    assert.equal(requested, false);
+  }
 });

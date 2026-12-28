@@ -33,7 +33,7 @@ export function pages(cfg, status, logs) {
     return `<div class="hero"><canvas aria-hidden="true"></canvas><div class="hero-text"><small><span class="pulse"></span> CLOUDFLARE WORKERS</small><h1>${esc(cfg.HOST)}</h1>
  <p>当前工作区${status.colo ? ' &nbsp; / &nbsp; ' + esc(status.colo) + ' 边缘机房' : ''}</p><a class="primary" href="#subscriptions">分享订阅 ${icon('arrow')}</a></div></div>
  <div class="cols">${panel('运行环境', item('cloud', 'Cloudflare Worker', '控制台与转发共用一个 Worker', badge('当前服务')) + item('server', 'Cloudflare KV', hasKV ? '设备订阅、测试记录和配置已启用' : '单 Worker 模式，无需存储', badge(hasKV ? '已绑定' : '可选', hasKV)), action('guide', '部署指南'))}
- ${panel('连接方式', item('shield', 'VLESS', 'WebSocket · TLS · 443/TCP', badge('已配置')) + item('link', '私有订阅', '由当前 Worker 生成', badge(status.available ? '可获取' : '未启用', status.available)), action('edges', 'IP 优选'))}</div>
+ ${panel('连接方式', item('shield', 'VLESS', 'WebSocket · TLS · 443/TCP', badge('已配置')) + item('link', '私有订阅', '由当前 Worker 生成', badge(hasKV || status.available ? '可获取' : '未启用', hasKV || status.available)), action('edges', 'IP 优选'))}</div>
  ${hasKV ? panel('最近操作', logRows(logs.slice(0, 4)), action('logs', '全部日志')) : panel('连接设备', '<p>在手机或电脑的客户端中导入 VLESS 节点。链接包含访问凭证，请妥善保管。</p><div class="links"><b>VLESS · WebSocket</b>' + copyButton('node', '复制节点') + '</div>', action('guide', '使用指南'))}`;
   }
   function copyButton(id, label = '复制链接', disabled = false) {
@@ -50,7 +50,7 @@ export function pages(cfg, status, logs) {
         : '') +
       panel(
         '高级选项 · 共享订阅',
-        `<p>默认使用域名入口。如需多个 IP 或自动选线，请打开<a class="more" href="#edges">「IP 优选」</a>。</p>
+        `<p>默认提供域名和多个 IP。如需自己指定 IP，请打开<a class="more" href="#edges">「IP 优选」</a>。</p>
  <div class="links"><div><b>Base64 订阅</b><p>适合支持分享链接列表的客户端</p></div>${copyButton('private', '复制订阅', !status.available)}</div>
  <div class="links"><div><b>明文订阅</b><p>每个节点一行，便于单独导入</p></div>${copyButton('uri', '复制订阅', !status.available)}</div>
  ${!status.available ? '<p class="notice">请在 Worker 中设置 ADMIN 和至少 32 位的 PROFILE_TOKEN。</p>' : ''}

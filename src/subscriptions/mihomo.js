@@ -11,14 +11,20 @@ function config(domain, uuid, ips, path) {
     network: 'ws',
     'ws-opts': { path, headers: { Host: domain } },
   }));
+  const names = proxies.map((p) => p.name);
   return {
     mode: 'rule',
     proxies,
     'proxy-groups': [
       {
         name: 'RelayNest',
+        type: 'select',
+        proxies: ['Auto', ...names],
+      },
+      {
+        name: 'Auto',
         type: 'url-test',
-        proxies: proxies.map((p) => p.name),
+        proxies: names,
         url: 'https://www.gstatic.com/generate_204',
         'expected-status': 204,
         interval: 300,

@@ -1,14 +1,20 @@
+import { requestedCarrier, carrierNames } from '../core/carrier.js';
 import { sampleEdges } from './edges.js';
 // Adapted from cmliu/edgetunnel on 2026-12-28. See LICENSE and README.upstream.md.
 import { 汇聚订阅_UA, EDT_版本号 } from '../core/constants.js';
 import { 整理成数组 } from '../core/encoding.js';
 
 async function 生成随机IP(request, count = 16, 指定端口 = -1) {
+  const carrier = requestedCarrier(request);
   const amount = Number(count);
   const port = Number(指定端口);
   const safePort = Number.isInteger(port) && port >= 1 && port <= 65535 ? port : 443;
-  const randomIPs = sampleEdges(Number.isInteger(amount) ? Math.max(1, Math.min(amount, 200)) : 16).map(
-    (ip, index) => ip + ':' + safePort + '#CF入口' + (index + 1),
+  const randomIPs = sampleEdges(
+    Number.isInteger(amount) ? Math.max(1, Math.min(amount, 200)) : 16,
+    carrier,
+  ).map(
+    (ip, index) =>
+      ip + ':' + safePort + '#CF' + (carrier === 'cf' ? '' : carrierNames[carrier]) + '入口' + (index + 1),
   );
   return [randomIPs, randomIPs.join('\n')];
 }

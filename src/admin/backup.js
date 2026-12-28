@@ -1,4 +1,5 @@
-import { check, getPool, poolKey, validateIPs } from './store.js';
+import { getPool, poolKey } from '../subscriptions/pool.js';
+import { check, validateIPs } from './store.js';
 
 // Only round-trip fields edited in the console. Preserve unrelated keys from the target deployment.
 function settings(c) {
@@ -67,6 +68,7 @@ export async function backup(kv) {
     settings: data,
     addresses: addresses ?? '',
     ips: pool.ips,
+    byCarrier: pool.byCarrier,
   };
 }
 export async function restore(kv, file) {
@@ -74,6 +76,9 @@ export async function restore(kv, file) {
   validate(file.settings);
   check(typeof file.addresses === 'string' && file.addresses.length <= 1000000);
   const ips = validateIPs(file.ips);
+  const byCarrier = Object.fromEntries(
+    ['ct', 'cu', 'cmcc'].map((code) => [code, validateIPs(file.byCarrier?.[code] ?? [])]),
+  );
   const cfg = await kv.get('config.json', 'json');
   check(cfg, '请先在节点配置中保存设置', 409);
   const config = merge(cfg, file.settings);
@@ -81,7 +86,7 @@ export async function restore(kv, file) {
   const results = await Promise.allSettled([
     kv.put('config.json', JSON.stringify(config)),
     kv.put('ADD.txt', file.addresses),
-    kv.put(poolKey, JSON.stringify({ version: crypto.randomUUID(), updated: Date.now(), ips })),
+    kv.put(poolKey, JSON.stringify({ version: crypto.randomUUID(), updated: Date.now(), ips, byCarrier })),
   ]);
   check(
     results.every((r) => r.status === 'fulfilled'),

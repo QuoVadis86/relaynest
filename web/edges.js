@@ -1,17 +1,27 @@
-import { sampleEdges, parseEdges, MAX_EDGES } from '../src/subscriptions/edges.js';
+import { carrierNames } from '../src/core/carrier.js';
+import { defaultEdges, sampleEdges, parseEdges, MAX_EDGES } from '../src/subscriptions/edges.js';
 import { $, icon, esc, notify } from './ui.js';
 import { api, copyText } from './api.js';
 import { measure, summarize } from './latency.js';
 
-const savedKey = 'relaynest.candidates.v1';
+let carrier = 'cf',
+  host;
+const savedKey = () => 'relaynest.candidates.v1' + (carrier === 'cf' ? '' : '.' + carrier);
 function initial() {
   try {
-    const raw = localStorage.getItem(savedKey);
+    const raw = localStorage.getItem(savedKey());
     if (raw) return parseEdges(raw);
   } catch {}
-  return sampleEdges();
+  return defaultEdges(host, 8, carrier);
 }
-let candidates = initial();
+let candidates = [];
+export function initEdges(status) {
+  if (host) return;
+  host = status.host;
+  carrier = status.carrier;
+  candidates = initial();
+  checked = new Set(candidates);
+}
 let checked = new Set(candidates);
 let samples = [];
 let machine = '';
@@ -30,7 +40,14 @@ export function edgePage(status) {
  </section>
  <section class="edge-pick">
  <div class="panel-title"><h2>候选入口 <span id="count"></span></h2><button id="shuffle">${icon('reload')}换一组</button></div>
- <p>选中要交给客户端测试的 Cloudflare IPv4 地址。始终保留域名入口，所有节点使用 443 端口。</p>
+ <div class="carrier-row"><label>运营商优选<select id="edge-carrier">${Object.entries(carrierNames)
+   .map(
+     ([key, name]) =>
+       '<option value="' + key + '" ' + (carrier === key ? 'selected' : '') + '>' + name + '</option>',
+   )
+   .join(
+     '',
+   )}</select></label><div><b>当前网络 · ${carrierNames[status.carrier]}</b><p>候选网段仅供筛选，需在目标网络实测。始终保留域名入口。</p></div></div>
  <div class="ip-list" id="ip-list"></div>
  <div class="add-ip"><input id="ip" placeholder="添加已有的 Cloudflare IP" aria-label="Cloudflare IPv4 地址" autocomplete="off" maxlength="15"><button id="add">添加</button></div>
  <details class="compare"><summary>在电脑上逐个测 IP</summary>
@@ -38,12 +55,12 @@ export function edgePage(status) {
  <code id="command"></code>
  <div class="add-ip"><input id="ranking" aria-label="推荐入口" placeholder="粘贴推荐 IP，用逗号分隔" maxlength="192"><button id="apply">替换列表</button></div>
  </details>
- ${status.hasKV ? '<div class="cloud-pool"><h3>云端共享列表</h3><p id="pool-status">正在读取云端…</p><div class="rn-row"><button id="pull" disabled>载入云端</button><button id="push" disabled>同步所选到云端</button><a class="more" href="#devices">管理设备订阅</a></div></div>' : ''}
+ ${status.hasKV ? '<div class="cloud-pool"><h3>云端共享列表</h3><p id="pool-status">正在读取云端…</p><div class="rn-row"><button id="pull" disabled>载入云端</button><button id="push" disabled>同步所选到云端</button><button id="clear-pool" disabled>清空该列表</button><a class="more" href="#devices">管理设备订阅</a></div></div>' : ''}
  <p class="hint">最多 ${MAX_EDGES} 个 IP。选择保存在此浏览器，本页复制的链接固定使用所选地址。</p>
  </section>
  <section class="export">
  <div class="panel-title"><h2>客户端自动优选</h2><span class="badge">Mihomo</span></div>
- <p>导入后，客户端通过每个 VLESS 节点请求同一 HTTPS 测试地址。每 5 分钟复测，切换容差 30 ms。在客户端的 RelayNest 策略组里查看各条线路的真实测试结果。</p>
+ <p>导入后，客户端通过每个 VLESS 节点请求同一 HTTPS 测试地址。每 5 分钟复测，切换容差 30 ms。在客户端的 Auto 策略组里查看各条线路的真实测试结果。</p>
  <p class="hint">测试目标为 www.gstatic.com/generate_204，超时 5 秒。配置会将匹配的流量交给自动组，请作为独立配置导入。文件与链接都包含凭证。</p>
  <div class="edge-actions"><button id="download" class="primary">下载自动优选配置 ${icon('arrow')}</button>${status.available ? '<button id="auto-sub">复制自动优选订阅</button><button id="multi-sub">复制通用多节点订阅</button>' : ''}</div>
  <p class="hint">${status.available ? '通用订阅仅列出候选节点，需在客户端手动测试或设置策略。' : '无需订阅令牌即可下载。要复制订阅链接，请设置 PROFILE_TOKEN。'}</p>
@@ -96,57 +113,76 @@ function updateCount() {
   $('#count').textContent = selected.length + ' / ' + candidates.length;
   for (const button of document.querySelectorAll('.edge-actions button')) button.disabled = !selected.length;
   try {
-    if (selected.length) localStorage.setItem(savedKey, selected.join(','));
-    else localStorage.removeItem(savedKey);
+    if (selected.length) localStorage.setItem(savedKey(), selected.join(','));
+    else localStorage.removeItem(savedKey());
   } catch {}
 }
 function bindPool() {
   const label = $('#pool-status'),
     pull = $('#pull'),
-    push = $('#push');
+    push = $('#push'),
+    clear = $('#clear-pool');
   let pool;
-  const show = (data) => {
+  const current = () => (carrier === 'cf' ? pool.ips : pool.byCarrier[carrier]);
+  const show = (data = pool) => {
+    if (!data) return;
     pool = data;
-    label.textContent = data.ips.length
-      ? data.ips.length +
-        ' 个入口 · ' +
-        new Date(data.updated).toLocaleString() +
-        ' · ' +
-        data.ips.join(' / ')
-      : '尚未共享地址，保存后其他设备可以载入。';
-    pull.disabled = !data.ips.length;
+    const ips = current();
+    label.textContent =
+      carrierNames[carrier] +
+      ' · ' +
+      (ips.length ? ips.length + ' 个入口 · ' + ips.join(' / ') : '尚未设置。手动指定该网络时使用内置候选。');
+    clear.disabled = pull.disabled = !ips.length;
     push.disabled = false;
   };
   api('cloud/pool')
     .then(show)
     .catch((e) => (label.textContent = e.message));
   pull.onclick = () => {
-    candidates = [...pool.ips];
+    candidates = [...current()];
     list();
     notify('已载入云端入口');
   };
-  push.onclick = async () => {
-    const ips = selection();
-    if (!ips.length) return notify('请先勾选入口', true);
-    if (pool.ips.length && !confirm('替换共享列表？跟随云端的设备下次更新订阅时会使用新地址。')) return;
-    push.disabled = true;
+  push.onclick = () => (selection().length ? save(selection()) : notify('请先勾选入口', true));
+  clear.onclick = () => save([]);
+  async function save(ips) {
+    if (!pool) return;
+    if (
+      current().length &&
+      !confirm((ips.length ? '替换' : '清空') + carrierNames[carrier] + '共享列表？设备刷新订阅后生效。')
+    )
+      return;
+    const select = $('#edge-carrier');
+    select.disabled = true;
+    clear.disabled = pull.disabled = push.disabled = true;
     try {
-      show(await api('cloud/pool', { version: pool.version, ips }));
+      show(await api('cloud/pool', { version: pool.version, ips, carrier }));
       notify('云端列表已更新');
     } catch (e) {
       notify(e.message, true);
-      push.disabled = false;
+      show();
+    } finally {
+      select.disabled = false;
     }
-  };
+  }
+  return () => show();
 }
 export function bindEdges(hasKV) {
-  if (hasKV) bindPool();
+  const refresh = hasKV ? bindPool() : null;
+  $('#edge-carrier').onchange = (e) => {
+    carrier = e.target.value;
+    candidates = initial();
+    $('#ranking').value = '';
+    $('#ip').value = '';
+    list();
+    refresh?.();
+  };
   list(false);
   chart();
   if (machine) $('#progress').textContent = machine;
   $('#ip-list').onchange = updateCount;
   $('#shuffle').onclick = () => {
-    candidates = sampleEdges();
+    candidates = sampleEdges(8, carrier);
     list();
   };
   $('#apply').onclick = () => {

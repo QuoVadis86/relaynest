@@ -1,3 +1,4 @@
+import { defaultEdges, isEdgeAddress, sampleEdges } from '../src/subscriptions/edges.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
@@ -50,8 +51,8 @@ test('private feed rejects unknown tokens and returns the Worker link without ca
   const text = atob(await response.text());
   const plain = await mf.dispatchFetch(path + token + '&format=uri');
   assert.equal(await plain.text(), text);
-  assert.equal(text.split('\n').length, 1);
-  const v = new URL(text);
+  assert.equal(text.split('\n').length, 9);
+  const v = new URL(text.split('\n')[0]);
   assert.equal(v.username, uuid);
   assert.equal(v.hostname, 'edge.example.org');
   assert.equal(v.searchParams.get('type'), 'ws');
@@ -294,11 +295,11 @@ test('device rotation, stale versions, expiry, disabling and deletion prevent re
   const rotated = await json('devices', { ...phone.device, action: 'rotate' });
   assert.equal((await call(devicePath(phone))).status, 404);
   const profile = await (await call(devicePath(rotated) + '&format=uri')).text();
-  assert.notEqual(new URL(profile).username, new URL(original).username);
+  assert.notEqual(new URL(profile.split('\n')[0]).username, new URL(original.split('\n')[0]).username);
   assert.equal((await api('devices', { ...phone.device, action: 'enable' })).status, 409);
   const off = await json('devices', { ...rotated.device, action: 'disable' });
   assert.equal((await call(devicePath(rotated))).status, 404);
-  const path = new URL(profile).searchParams.get('path');
+  const path = new URL(profile.split('\n')[0]).searchParams.get('path');
   assert.equal((await call(path, { headers: { Upgrade: 'websocket' } })).status, 404);
   const on = await json('devices', { ...off.device, action: 'enable' });
   assert.equal((await call(devicePath(rotated))).status, 200);
@@ -352,11 +353,13 @@ test('backup restores settings, pool and custom entries without importing creden
   assert.equal(await kv.get('ADD.txt'), 'example.org:443#saved');
   file.settings.name = 'Recovered';
   file.ips = ['104.16.1.1'];
+  file.byCarrier.cu = ['104.26.1.1'];
   file.addresses = 'example.org:8443';
   file.settings.UUID = 'bad';
   await json('backup', file);
   assert.equal((await json('backup')).settings.name, 'Recovered');
   assert.equal((await json('pool')).ips[0], '104.16.1.1');
+  assert.deepEqual((await json('pool')).byCarrier.cu, file.byCarrier.cu);
   assert.equal(await kv.get('ADD.txt'), file.addresses);
   assert.equal((await kv.get('config.json', 'json')).UUID, uuid);
   assert.equal((await kv.get('tg.json', 'json')).BotToken, 'never-export');
@@ -425,4 +428,65 @@ test('device links can be copied again without exposing secrets or rotating lega
   await json('devices', { ...on.device, action: 'rotate' });
   assert.equal((await call(path)).status, 404);
   assert.equal((await call(oldPath)).status, 404);
+});
+
+test('automatic carrier detection, manual override and stable, distinct carrier lists', async (t) => {
+  const mf = worker(t);
+  const base = origin + '/profiles?token=' + token + '&format=uri';
+  const fetchList = async (extra, asn) =>
+    (await (await mf.dispatchFetch(base + extra, { cf: { country: 'CN', asn, asOrganization: '' } })).text())
+      .split('\n')
+      .map((line) => new URL(line).hostname);
+  const host = 'edge.example.org';
+  const lists = [];
+  for (const [carrier, asn] of [
+    ['ct', 4134],
+    ['cu', 4837],
+    ['cmcc', 9808],
+    ['cf', 64500],
+  ]) {
+    const expected = defaultEdges(host, 8, carrier);
+    assert.equal(new Set(expected).size, 8);
+    assert.ok(expected.every(isEdgeAddress));
+    assert.ok(sampleEdges(200, carrier).every(isEdgeAddress));
+    assert.deepEqual(await fetchList('', asn), [host, ...expected]);
+    assert.deepEqual(await fetchList('&cnIspCode=' + carrier, 4134), [host, ...expected]);
+    lists.push(expected.join(','));
+  }
+  assert.equal(new Set(lists).size, 4);
+  assert.deepEqual(await fetchList('&mode=dns', 9808), [host]);
+  assert.deepEqual(await fetchList('&cnIspCode=ct&ips=104.16.0.1', 9808), [host, '104.16.0.1']);
+});
+test('operator KV pools stay separate, retain fixed devices and apply on refresh', async (t) => {
+  const { call, json, api } = await admin(t);
+  const phone = await json('devices', create);
+  const fixed = await json('devices', { ...create, ips: [] });
+  const read = async (d, code) =>
+    (
+      await (
+        await call(devicePath(d) + '&format=mihomo' + (code ? '&cnIspCode=' + code : ''), {
+          cf: { country: 'CN', asn: 4134, asOrganization: '' },
+        })
+      ).json()
+    ).proxies
+      .map((p) => p.server)
+      .slice(1);
+  let pool = await json('pool', { version: '', ips: ['104.16.1.1'] });
+  assert.deepEqual(await read(phone), pool.ips);
+  assert.equal((await read(phone, 'ct')).length, 8);
+  for (const [carrier, ip] of [
+    ['ct', '104.17.1.2'],
+    ['cu', '104.18.1.1'],
+    ['cmcc', '104.19.1.1'],
+  ]) {
+    pool = await json('pool', { version: pool.version, ips: [ip], carrier });
+  }
+  assert.deepEqual(await read(phone), pool.byCarrier.ct);
+  for (const code of ['ct', 'cu', 'cmcc']) assert.deepEqual(await read(phone, code), pool.byCarrier[code]);
+  assert.deepEqual(await read(phone, 'cf'), pool.ips);
+  assert.deepEqual(await read(fixed, 'cu'), []);
+  assert.equal((await api('pool', { version: pool.version, ips: [], carrier: '__proto__' })).status, 400);
+  await json('pool', { version: pool.version, ips: [], carrier: 'ct' });
+  assert.deepEqual(await read(phone), pool.ips);
+  assert.deepEqual(await read(phone, 'cmcc'), pool.byCarrier.cmcc);
 });

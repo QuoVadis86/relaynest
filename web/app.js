@@ -1,6 +1,6 @@
 import { bindShare } from './share.js';
 import { cloudPages, bindCloud } from './cloud.js';
-import { edgePage, bindEdges, stopMeasurement } from './edges.js';
+import { initEdges, edgePage, bindEdges, stopMeasurement } from './edges.js';
 import { $, app, view, brand, icon, draw, notify } from './ui.js';
 import { landing } from './login.js';
 import { pages, labels } from './pages.js';
@@ -75,6 +75,7 @@ async function load() {
   try {
     const data = await Promise.all([api('config.json'), api('status.json'), api('log.json')]);
     [cfg, status, logs] = data;
+    initEdges(status);
     for (const id of optionalPages) $('#go-' + id).hidden = !status.hasKV;
     $('nav small:nth-of-type(2)').hidden = !status.hasKV;
     logs = logs.slice().sort((a, b) => b.TIME - a.TIME);

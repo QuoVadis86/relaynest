@@ -1,4 +1,5 @@
 import { parseEdges } from './edges.js';
+import { subscriptionEdges } from './pool.js';
 import { clashProfile, mihomoProfile } from './mihomo.js';
 export function dnsName(input) {
   if (
@@ -24,7 +25,7 @@ export function profileLink(host, uuid, edge = null, path = '/') {
   return `vless://${uuid}@${edge ?? domain}:443?${query}#VLESS-WS${edge ? '-' + edge : ''}`;
 }
 
-export function serveProfiles({ request, url, env, host, userID }) {
+export async function serveProfiles({ request, url, env, host, userID }) {
   const reply = (body, status) =>
     new Response(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
   const token = env.PROFILE_TOKEN;
@@ -41,9 +42,15 @@ export function serveProfiles({ request, url, env, host, userID }) {
   const format = url.searchParams.get('format') ?? 'base64';
   let ips;
   try {
-    ips = parseEdges(url.searchParams.get('ips'));
+    if (url.searchParams.has('ips')) ips = parseEdges(url.searchParams.get('ips'));
+    else if (url.searchParams.get('mode') === 'dns') ips = [];
   } catch {
     return reply('Invalid Cloudflare addresses', 400);
+  }
+  try {
+    ips = await subscriptionEdges(env.KV, host, ips, request, url);
+  } catch {
+    return reply('Unable to load subscription addresses', 503);
   }
   return renderProfile(host, userID, ips, format, '/', request.headers.get('User-Agent'));
 }

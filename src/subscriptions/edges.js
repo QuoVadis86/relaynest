@@ -3,7 +3,7 @@
 const blocks = [
   [104, 16, 8],
   [172, 64, 8],
-  [104, 24, 8],
+  [104, 24, 4],
   [162, 158, 2],
   [198, 41, 1, 128, 128],
   [188, 114, 1, 96, 16],
@@ -32,13 +32,93 @@ export function parseEdges(value) {
   return [...new Set(ips)];
 }
 
-export function sampleEdges(count = 6) {
+// The same domain gets the same candidates on every device and subscription refresh.
+// This is only a reproducible choice of public IPs. No credential is used as a seed.
+const primary = [
+  [104, 21, 1],
+  [172, 67, 1],
+  [104, 25, 1],
+  [104, 18, 1],
+  [104, 16, 1],
+  [104, 26, 1],
+  [104, 19, 1],
+  [104, 17, 1],
+  [104, 20, 1],
+  [104, 24, 1],
+  [172, 66, 1],
+  [104, 27, 1],
+];
+// Selected networks from https://github.com/cmliu/cmliu/tree/main/CF-CIDR
+// Each tuple is [octet1, octet2, width2, firstOctet3, width3].
+const rangesByCarrier = {
+  ct: [
+    [104, 18, 1, 33, 1],
+    [104, 17, 1, 144, 16],
+    [172, 66, 1, 0, 4],
+    [104, 16, 1, 205, 1],
+    [104, 19, 1, 2, 1],
+    [172, 64, 1, 150, 2],
+    [104, 16, 1, 218, 1],
+    [104, 18, 1, 40, 2],
+    [104, 17, 1, 215, 1],
+    [172, 64, 1, 146, 1],
+    [104, 19, 1, 17, 1],
+    [172, 66, 1, 214, 1],
+  ],
+  cu: [
+    [104, 26, 1, 0, 16],
+    [172, 67, 1, 64, 16],
+    [104, 17, 1, 132, 1],
+    [104, 18, 1, 38, 2],
+    [104, 20, 1, 30, 1],
+    [172, 64, 1, 67, 1],
+    [104, 17, 1, 136, 2],
+    [172, 67, 1, 251, 1],
+    [104, 18, 1, 41, 1],
+    [172, 64, 1, 83, 1],
+    [104, 17, 1, 154, 1],
+    [172, 64, 1, 151, 1],
+  ],
+  cmcc: [
+    [172, 66, 1, 0, 4],
+    [104, 16, 1, 144, 16],
+    [104, 17, 1, 16, 16],
+    [104, 19, 1, 32, 4],
+    [104, 18, 1, 33, 1],
+    [104, 26, 1, 15, 1],
+    [104, 17, 1, 96, 16],
+    [104, 19, 1, 48, 8],
+    [104, 16, 1, 240, 16],
+    [104, 17, 1, 208, 16],
+    [172, 64, 1, 154, 1],
+    [104, 19, 1, 144, 8],
+  ],
+};
+const rangesFor = (carrier, fallback) =>
+  Object.hasOwn(rangesByCarrier, carrier) ? rangesByCarrier[carrier] : fallback;
+export function defaultEdges(host, count = 8, carrier = 'cf') {
+  let seed = 2166136261;
+  for (const char of host.toLowerCase()) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619);
+  return generate(
+    count,
+    (n) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor((seed / 4294967296) * n);
+    },
+    rangesFor(carrier, primary),
+  );
+}
+
+export function sampleEdges(count = blocks.length, carrier = 'cf') {
+  return generate(count, (n) => Math.floor(Math.random() * n), rangesFor(carrier, blocks));
+}
+
+function generate(count, pick, ranges = blocks) {
   if (!Number.isInteger(count) || count < 1 || count > 200) throw RangeError('Invalid candidate count');
   const result = [];
   const seen = new Set();
-  const pick = (n) => Math.floor(Math.random() * n);
   for (let i = 0; i < count; i++) {
-    const [first, base, width, offset = 0, size = 256] = blocks[i % blocks.length];
+    const [first, base, width, offset = 0, size = 256] = ranges[i % ranges.length];
     const prefix = [first, base + pick(width), offset + pick(size)].join('.');
     let last = 1 + pick(254);
     while (seen.has(prefix + '.' + last)) last = (last % 254) + 1;

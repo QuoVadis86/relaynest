@@ -45,3 +45,7 @@ deploy/*/private/
 # Local measurement and backup exports
 relaynest-*.json
 RelayNest.yaml
+
+RelayNest-QR*.png
+relaynest-*.yaml
+relaynest-*.txt

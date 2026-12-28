@@ -3,7 +3,7 @@ import { request } from 'node:https';
 import { isIP } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { parseEdges, sampleEdges } from '../src/subscriptions/edges.js';
+import { parseEdges, defaultEdges } from '../src/subscriptions/edges.js';
 import { summarize } from '../src/core/metrics.js';
 
 export function workerHost(raw) {
@@ -98,7 +98,7 @@ async function main([raw, ...args]) {
   const values = args.find((v) => v !== '--report');
   if (!raw) throw Error('用法: npm run measure -- https://你的Worker域名 [逗号分隔的候选IP]');
   const host = workerHost(raw);
-  const ips = values ? parseEdges(values) : sampleEdges();
+  const ips = values ? parseEdges(values) : defaultEdges(host);
   try {
     await probeEdge(host, null);
   } catch {

@@ -42,7 +42,12 @@ export async function bindDevices() {
           : source.value === 'keep'
             ? editing.ips
             : [];
-    $('#source-info').textContent = ips.length ? '域名 + ' + ips.join(' · ') : '仅使用域名入口';
+    $('#source-info').textContent =
+      source.value === 'pool'
+        ? '自动匹配运营商列表，未配置时使用通用列表或 8 个内置候选 IP。'
+        : ips.length
+          ? '域名 + ' + ips.join(' · ')
+          : '仅使用域名入口';
   }
   source.onchange = info;
   function reset(d = null) {

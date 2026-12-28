@@ -71,11 +71,20 @@ for (const withKV of [false, true]) {
     await capture('overview');
     await click('#go-edges');
     await page.waitForSelector('#ip-list input');
-    assert.equal(await page.locator('#ip-list input:checked').count(), 6);
+    assert.equal(await page.locator('#ip-list input:checked').count(), 8);
     await click('#run');
     await page.waitForFunction(() => document.querySelector('#progress').textContent.includes('已完成'));
     assert.equal(await page.locator('.sample.measured').count(), 7);
     await capture('edges');
+    for (const [carrier, prefix] of [
+      ['ct', '104.18.33.'],
+      ['cu', '104.26.'],
+      ['cmcc', '172.66.'],
+    ]) {
+      await page.selectOption('#edge-carrier', carrier);
+      assert.ok((await page.locator('#ip-list input').first().inputValue()).startsWith(prefix));
+    }
+    await page.selectOption('#edge-carrier', 'cf');
     if (!withKV) {
       let attempts = 0;
       await page.route('**/ui/rtt?*', (route) => {
@@ -95,12 +104,12 @@ for (const withKV of [false, true]) {
     const selected = await page
       .locator('#ip-list input:checked')
       .evaluateAll((items) => items.map((el) => el.value));
-    assert.equal(selected.length, 5);
+    assert.equal(selected.length, 7);
     await click('#go-subscriptions');
     await page.waitForSelector('[data-copy=private]');
     await click('#go-edges');
     await page.waitForSelector('#ip-list input');
-    assert.equal(await page.locator('#ip-list input:checked').count(), 5);
+    assert.equal(await page.locator('#ip-list input:checked').count(), 7);
     const download = page.waitForEvent('download');
     await click('#download');
     const yaml = await download;
@@ -119,14 +128,14 @@ for (const withKV of [false, true]) {
     await page.waitForFunction(() => document.querySelector('#progress').textContent.includes('已停止'));
     await page.reload();
     await page.waitForSelector('#ip-list input');
-    assert.equal(await page.locator('#ip-list input:checked').count(), 5);
+    assert.equal(await page.locator('#ip-list input:checked').count(), 7);
 
     await click('.compare summary');
     await page.fill('#ranking', '172.64.0.1, 104.24.0.2,172.64.0.1');
     await click('#apply');
     assert.equal(await page.locator('#ip-list input:checked').count(), 2);
     await click('#shuffle');
-    assert.equal(await page.locator('#ip-list input:checked').count(), 6);
+    assert.equal(await page.locator('#ip-list input:checked').count(), 8);
     await click('#go-subscriptions');
     await page.waitForSelector('[data-client=auto]:enabled');
     if (withKV) await page.fill('#alias', '测试订阅');
@@ -154,6 +163,41 @@ for (const withKV of [false, true]) {
       /^vless:/,
     );
     assert.match(await page.evaluate(async (url) => (await fetch(url)).text(), clashLink), /^proxies:$/m);
+    assert.match(await page.locator('#node-count').innerText(), /9 个节点/);
+    await page.selectOption('#share-carrier', 'cu');
+    await click('[data-client=shadowrocket]');
+    await page.waitForFunction(async () => (await navigator.clipboard.readText()).endsWith('cnIspCode=cu'));
+    const cuLink = await page.evaluate(() => navigator.clipboard.readText());
+    assert.equal(cuLink, rocketLink + '&cnIspCode=cu');
+    const cuText = await page.evaluate(async (link) => atob(await (await fetch(link)).text()), cuLink);
+    assert.equal(cuText.split('\n').length, 9);
+    await click('[data-client=offline]');
+    await page.waitForSelector('#offline canvas');
+    assert.equal(await page.locator('#qr-edge option').count(), 9);
+    assert.match(await page.locator('#qr-edge option:checked').innerText(), /104\.26\./);
+    const signature = () => page.locator('#offline canvas').evaluate((c) => c.toDataURL().slice(-200));
+    const before = await signature();
+    await page.selectOption('#qr-edge', '2');
+    assert.notEqual(before, await signature());
+    await click('#copy-nodes');
+    await page.waitForFunction(async () => (await navigator.clipboard.readText()).startsWith('vless:'));
+    assert.equal(
+      (await page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n'),
+      cuText,
+    );
+    const png = page.waitForEvent('download');
+    await click('#save-qr');
+    assert.equal((await png).suggestedFilename(), 'RelayNest-QR.png');
+    const file = page.waitForEvent('download');
+    await click('#save-clash');
+    const yamlFile = await (await import('node:fs/promises')).readFile(await (await file).path(), 'utf8');
+    assert.equal(
+      yamlFile,
+      await page.evaluate(async (link) => (await fetch(link)).text(), clashLink + '&cnIspCode=cu'),
+    );
+    await click('#close-offline');
+    await page.waitForSelector('#offline', { state: 'detached' });
+    await page.selectOption('#share-carrier', 'auto');
     if (withKV) {
       await page.reload();
       await page.waitForSelector('#recipient:enabled');
@@ -171,12 +215,12 @@ for (const withKV of [false, true]) {
       await click('[data-copy=node]');
       await page.waitForFunction(async () => (await navigator.clipboard.readText()).startsWith('vless://'));
       const subscribed = await page.evaluate(async (link) => atob(await (await fetch(link)).text()), copied);
-      assert.equal(subscribed, await page.evaluate(() => navigator.clipboard.readText()));
+      assert.equal(subscribed.split('\n')[0], await page.evaluate(() => navigator.clipboard.readText()));
     } else {
       await click('#go-edges');
       await click('#push');
       await page.waitForFunction(() =>
-        document.querySelector('#pool-status').textContent.includes('6 个入口'),
+        document.querySelector('#pool-status').textContent.includes('8 个入口'),
       );
       const saved = await page.locator('#ip-list input').first().inputValue();
       await click('#shuffle');
@@ -192,7 +236,7 @@ for (const withKV of [false, true]) {
       const first = await page.evaluate(() => navigator.clipboard.readText());
       assert.equal(
         await page.evaluate(async (link) => atob(await (await fetch(link)).text()).split('\n').length, first),
-        7,
+        9,
       );
       await click('#dismiss');
       await page.fill('#device-name', '办公电脑');
@@ -264,7 +308,7 @@ for (const withKV of [false, true]) {
         await import('node:fs/promises')
       ).readFile(await (await waitBackup).path(), 'utf8');
       const data = JSON.parse(backup);
-      assert.equal(data.ips.length, 6);
+      assert.equal(data.ips.length, 8);
       data.settings.name = 'Restored';
       await page.setInputFiles('#backup-file', {
         name: 'copy.json',
