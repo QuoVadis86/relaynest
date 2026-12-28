@@ -26,36 +26,39 @@ export function pages(cfg, status, logs) {
       .join('');
   }
   function overview() {
-    const active = status.hy2 === 'ready';
+    const { hasKV } = status;
     const item = (i, title, sub, tag) =>
       `<div class="line"><span class="symbol">${icon(i)}</span><div><h3>${title}</h3><p>${esc(sub)}</p></div>${tag}</div>`;
     return `<div class="hero"><canvas aria-hidden="true"></canvas><div class="hero-text"><small><span class="pulse"></span> CLOUDFLARE WORKERS</small><h1>${esc(cfg.HOST)}</h1>
  <p>当前工作区${status.colo ? ' &nbsp; / &nbsp; ' + esc(status.colo) + ' 边缘机房' : ''}</p><a class="primary" href="#subscriptions">管理订阅 ${icon('arrow')}</a></div></div>
- <div class="cols">${panel('协议配置', item('shield', 'VLESS', 'WebSocket · TLS · 443/TCP', badge('已配置')) + item('bolt', 'Hysteria 2', active ? 'QUIC · ' + status.port + '/UDP' : '需要独立 UDP 服务端', badge(active ? '已配置' : status.hy2 === 'invalid' ? '配置不完整' : '未配置', active)), action('guide', '部署指南'))}
- ${panel('订阅概况', item('link', '私有订阅', active ? 'VLESS + Hysteria 2' : 'VLESS · 单节点', badge(status.available ? '可获取' : '未启用', status.available)) + item('ip', '优选订阅', cfg.协议类型.toUpperCase() + ' · ' + cfg.传输协议.toUpperCase(), badge(sourceLabel(), false)), action('subscriptions', '查看全部'))}</div>
- ${panel('最近操作', logRows(logs.slice(0, 4)), action('logs', '全部日志'))}`;
-  }
-  function sourceLabel() {
-    const s = cfg.优选订阅生成;
-    return !s.local ? '外部地址源' : s.本地IP库.随机IP ? '随机 ' + s.本地IP库.随机数量 + ' 个' : '自定义地址';
+ <div class="cols">${panel('运行环境', item('cloud', 'Cloudflare Worker', '控制台与转发共用一个 Worker', badge('当前服务')) + item('server', 'Cloudflare KV', hasKV ? '配置与日志持久化' : '单 Worker 模式，无需存储', badge(hasKV ? '已绑定' : '可选', hasKV)), action('guide', '部署指南'))}
+ ${panel('连接方式', item('shield', 'VLESS', 'WebSocket · TLS · 443/TCP', badge('已配置')) + item('link', '私有订阅', '由当前 Worker 生成', badge(status.available ? '可获取' : '未启用', status.available)), action('subscriptions', '查看全部'))}</div>
+ ${hasKV ? panel('最近操作', logRows(logs.slice(0, 4)), action('logs', '全部日志')) : panel('连接设备', '<p>在手机或电脑的客户端中导入 VLESS 节点。链接包含访问凭证，请妥善保管。</p><div class="links"><b>VLESS · WebSocket</b>' + copyButton('node', '复制节点') + '</div>', action('guide', '使用指南'))}`;
   }
   function copyButton(id, label = '复制链接', disabled = false) {
     return `<button type="button" data-copy="${id}" ${disabled ? 'disabled' : ''}>${icon('copy')}${label}</button>`;
   }
   function subscriptions() {
     return (
+      (!status.hasKV
+        ? panel(
+            '单节点分享',
+            '<div class="links"><b>VLESS · WebSocket · TLS</b>' + copyButton('node', '复制节点') + '</div>',
+          )
+        : '') +
       panel(
         '私有订阅',
-        `<p>固定使用 VLESS / WebSocket。启用 HY2 后，同一份订阅会包含两个节点。</p>
+        `<p>由当前 Worker 生成 VLESS / WebSocket 订阅，手机和电脑可以使用同一个地址。</p>
  <div class="links"><div><b>Base64 订阅</b><p>适合支持分享链接列表的客户端</p></div>${copyButton('private', '复制订阅', !status.available)}</div>
  <div class="links"><div><b>明文订阅</b><p>每个节点一行，便于单独导入</p></div>${copyButton('uri', '复制订阅', !status.available)}</div>
- ${!status.available ? '<p class="notice">请在 Worker 中设置 ADMIN 和至少 32 位的 PROFILE_TOKEN，并检查 HY2 配置。</p>' : ''}
+ ${!status.available ? '<p class="notice">请在 Worker 中设置 ADMIN 和至少 32 位的 PROFILE_TOKEN。</p>' : ''}
  <p class="hint">订阅地址包含访问令牌。仅在受信任的客户端中使用。</p>`,
         badge(status.available ? '已启用' : '未启用', status.available),
       ) +
-      panel(
-        '优选订阅',
-        `<p>使用节点配置及优选地址，不包含私有 HY2 密码。Clash、sing-box 格式会调用配置中的外部转换服务。</p>
+      (status.hasKV
+        ? panel(
+            '优选订阅',
+            `<p>使用当前节点配置及优选地址。Clash、sing-box 格式会调用配置中的外部转换服务。</p>
  ${[
    ['mixed', '通用订阅'],
    ['clash', 'Clash'],
@@ -64,8 +67,9 @@ export function pages(cfg, status, logs) {
  ]
    .map(([k, n]) => `<div class="links"><b>${n}</b>${copyButton(k)}</div>`)
    .join('')}`,
-        action('settings', '节点配置'),
-      )
+            action('settings', '节点配置'),
+          )
+        : '')
     );
   }
   function field(name, label, value = '', attrs = '') {
@@ -141,10 +145,7 @@ export function pages(cfg, status, logs) {
   function guide() {
     return panel(
       '使用指南',
-      `<article><h3>01 &nbsp; 配置 Worker</h3><p>绑定 KV 和 HTTPS 域名，设置 ADMIN 与独立的 PROFILE_TOKEN。建议用 UUID v4 固定 VLESS 身份。</p>
- <h3>02 &nbsp; 添加 Hysteria 2</h3><p>在独立服务器运行仓库 deploy/hy2 下的 Compose 配置。将 HY2_HOST 指向该服务器，HY2_PASSWORD 与服务端保持一致。默认使用 UDP 443。</p>
- <h3>03 &nbsp; 导入客户端</h3><p>打开订阅管理，复制私有订阅。在支持所选协议的客户端中添加订阅，更新后分别测试每条线路。</p>
- <h3>04 &nbsp; 检查状态</h3><p>“已配置”表示配置字段齐全，实际可用性取决于域名、证书、端口与网络。操作日志记录后台和优选订阅事件，不代表用户访问流量。</p></article>`,
+      `<article><h3>01 &nbsp; 部署 Worker</h3><p>上传构建产物并设置 ADMIN。通过 HTTPS 登录控制台，在订阅管理中复制节点链接，导入支持 VLESS 的客户端。</p><h3>02 &nbsp; 开启私有订阅</h3><p>设置至少 32 个字符的随机 PROFILE_TOKEN。重新部署后，手机和电脑都可以使用同一份私有订阅。请勿公开链接。</p><h3>03 &nbsp; 按需保存配置</h3><p>单个 Worker 即可提供基本功能。若需要保存节点配置、自定义地址或查看操作日志，可选绑名为 KV 的 Cloudflare KV 命名空间。</p><h3>04 &nbsp; 验证连接</h3><p>状态标签反映配置是否齐全。请用客户端实际测试线路，域名、端口和网络环境都会影响可用性。</p></article>`,
       action('subscriptions', '管理订阅'),
     );
   }

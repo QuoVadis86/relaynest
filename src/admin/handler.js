@@ -13,7 +13,7 @@ import { concatChunks } from '../core/bytes.js';
 import { loadConfig } from '../config/load.js';
 import { 请求日志记录 } from './audit.js';
 import { consolePage } from '../http/console.js';
-import { profileLinks } from '../subscriptions/profiles.js';
+import { profileLink } from '../subscriptions/profiles.js';
 
 async function handleAdmin({
   request,
@@ -39,16 +39,9 @@ async function handleAdmin({
   // 没有cookie或cookie错误，跳转到/login页面
   if (!authCookie || authCookie !== (await MD5MD5(UA + 加密秘钥 + 管理员密码)))
     return new Response('重定向中...', { status: 302, headers: { Location: '/login' } });
+  const hasKV = typeof env.KV?.get === 'function';
   if (访问路径 === 'admin/status.json' || 访问路径 === 'admin/profile-url') {
-    let available = false;
-    let hy2 = 'off';
-    try {
-      const links = profileLinks(env, host, userID);
-      hy2 = links.length === 2 ? 'ready' : 'off';
-      available = Boolean(env.ADMIN && env.PROFILE_TOKEN?.length >= 32);
-    } catch {
-      hy2 = 'invalid';
-    }
+    const available = Boolean(env.ADMIN && env.PROFILE_TOKEN?.length >= 32);
     if (访问路径 === 'admin/profile-url') {
       if (!available || request.method !== 'POST' || request.headers.get('X-Console') !== '1')
         return new Response(null, { status: 403 });
@@ -58,13 +51,25 @@ async function handleAdmin({
     }
     return Response.json({
       available,
-      hy2,
-      endpoint: env.HY2_HOST || '',
-      port: env.HY2_PORT || 443,
+      hasKV,
       colo: request.cf?.colo || '',
-      logging: !['1', 'true'].includes(env.OFF_LOG),
+      logging: hasKV && !['1', 'true'].includes(env.OFF_LOG),
       pathLocked: Boolean(env.PATH),
     });
+  }
+  if (!hasKV) {
+    if (request.method === 'GET') {
+      if (访问路径 === 'admin' || 访问路径 === 'admin/') return consolePage('admin');
+      if (访问路径 === 'admin/config.json') {
+        try {
+          return Response.json({ HOST: host, LINK: profileLink(host, userID) });
+        } catch {
+          return Response.json({ error: '请检查 HOST 域名' }, { status: 400 });
+        }
+      }
+      if (访问路径 === 'admin/log.json') return Response.json([]);
+    }
+    return Response.json({ error: '此功能需要绑定 Cloudflare KV' }, { status: 409 });
   }
   if (访问路径 === 'admin/addresses') return Response.json({ text: (await env.KV.get('ADD.txt')) || '' });
   if (访问路径 === 'admin/log.json') {

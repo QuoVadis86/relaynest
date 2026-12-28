@@ -1,4 +1,3 @@
-// A private feed. Never send HY2 credentials to the legacy subscription converter.
 function dnsName(input) {
   if (
     typeof input !== 'string' ||
@@ -10,7 +9,7 @@ function dnsName(input) {
   return input.toLowerCase();
 }
 
-export function profileLinks(env, host, uuid) {
+export function profileLink(host, uuid) {
   const domain = dnsName(host);
   const query = new URLSearchParams({
     security: 'tls',
@@ -20,17 +19,7 @@ export function profileLinks(env, host, uuid) {
     sni: domain,
     path: '/',
   });
-  const links = [`vless://${uuid}@${domain}:443?${query}#VLESS-WS`];
-  if (env.HY2_HOST || env.HY2_PASSWORD || env.HY2_PORT) {
-    const endpoint = dnsName(env.HY2_HOST);
-    const port = String(env.HY2_PORT ?? '443');
-    if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535 || !env.HY2_PASSWORD) {
-      throw new Error('Incomplete or invalid HY2 settings');
-    }
-    const auth = encodeURIComponent(env.HY2_PASSWORD);
-    links.push(`hysteria2://${auth}@${endpoint}:${port}/?sni=${endpoint}#HY2`);
-  }
-  return links;
+  return `vless://${uuid}@${domain}:443?${query}#VLESS-WS`;
 }
 
 export function serveProfiles({ request, url, env, host, userID }) {
@@ -55,7 +44,7 @@ export function serveProfiles({ request, url, env, host, userID }) {
   const format = url.searchParams.get('format') ?? 'base64';
   if (format !== 'base64' && format !== 'uri') return reply('Unknown format', 400);
   try {
-    const text = profileLinks(env, host, userID).join('\n');
+    const text = profileLink(host, userID);
     return reply(format === 'uri' ? text : btoa(text), 200);
   } catch {
     return reply('Invalid profile configuration', 503);

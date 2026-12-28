@@ -10,7 +10,6 @@ import { isIPv4, turnConnect } from '../outbound/turn.js';
 import { socks5Connect, httpConnect, httpsConnect } from '../outbound/proxy.js';
 import { sstpConnect } from '../outbound/sstp.js';
 import { 解析地址端口 } from '../outbound/routing.js';
-import { upstream } from '../core/constants.js';
 
 async function forwardTcp(
   host,
@@ -31,10 +30,9 @@ async function forwardTcp(
   const ctx代理类型 = 反代上下文.代理类型 !== undefined ? 反代上下文.代理类型 : null;
   const ctx代理全局 = 反代上下文.代理全局 !== undefined ? 反代上下文.代理全局 : false;
   const ctx代理参数 = 反代上下文.代理参数 || {};
-  const ctx反代兜底 = 反代上下文.反代兜底 !== undefined ? 反代上下文.反代兜底 : true;
   let 反代数组索引 = 0;
   log(
-    `[TCP转发] 目标: ${host}:${portNum} | 反代IP: ${ctx反代IP} | 反代兜底: ${ctx反代兜底 ? '是' : '否'} | 反代类型: ${ctx代理类型 || 'proxyip'} | 全局: ${ctx代理全局 ? '是' : '否'}`,
+    `[TCP转发] 目标: ${host}:${portNum} | 反代IP: ${ctx反代IP} | 反代类型: ${ctx代理类型 || 'proxyip'} | 全局: ${ctx代理全局 ? '是' : '否'}`,
   );
   const 连接超时毫秒 = 1000;
   let 已通过代理发送首包 = false;
@@ -215,7 +213,7 @@ async function forwardTcp(
     }
   }
 
-  async function connectProxyIP(address, port, data = null, 所有反代数组 = null, 启用反代失败兜底 = true) {
+  async function connectProxyIP(data, 所有反代数组) {
     if (所有反代数组 && 所有反代数组.length > 0) {
       const 实际并发数 = Math.max(1, Math.floor(Number(反代并发拨号数) || 1));
       for (let i = 0; i < 所有反代数组.length; i += 实际并发数) {
@@ -247,10 +245,7 @@ async function forwardTcp(
       }
     }
 
-    if (启用反代失败兜底) return connectDirect(address, port, data, false);
-    else {
-      throw new Error('[反代连接] 所有反代连接失败，且未启用反代兜底，连接终止。');
-    }
+    throw new Error('[反代连接] 已配置的上游均不可用。');
   }
 
   async function connecttoPry(允许发送首包 = true) {
@@ -320,13 +315,7 @@ async function forwardTcp(
         } else {
           log(`[反代连接] 代理到: ${host}:${portNum}`);
           const 所有反代数组 = await 解析地址端口(ctx反代IP, host, yourUUID);
-          newSocket = await connectProxyIP(
-            `${upstream.proxyKey}.tp1.${upstream.fallback}.xyz`,
-            1,
-            本次首包数据,
-            所有反代数组,
-            ctx反代兜底,
-          );
+          newSocket = await connectProxyIP(本次首包数据, 所有反代数组);
         }
         await 安装当前连接(newSocket, 当前连接世代, downlinkDrain);
         if (本次发送首包) 已通过代理发送首包 = true;
@@ -351,7 +340,8 @@ async function forwardTcp(
       }
     }
   }
-  remoteConnWrapper.retryConnect = async () => connecttoPry(!已通过代理发送首包);
+  const hasUpstream = Boolean(ctx反代IP || ctx代理类型 || 使用木马反代);
+  remoteConnWrapper.retryConnect = hasUpstream ? async () => connecttoPry(!已通过代理发送首包) : null;
 
   if (
     ctx代理类型 &&
@@ -372,10 +362,18 @@ async function forwardTcp(
       const 世代连接 = 开始TCP连接世代(remoteConnWrapper);
       直连世代 = 世代连接.generation;
       const initialSocket = await connectDirect(host, portNum, rawData, true);
-      await 安装当前连接(initialSocket, 直连世代, 世代连接.downlinkDrain, async () => {
-        if (remoteConnWrapper.generation !== 直连世代 || remoteConnWrapper.socket !== initialSocket) return;
-        await connecttoPry();
-      });
+      await 安装当前连接(
+        initialSocket,
+        直连世代,
+        世代连接.downlinkDrain,
+        hasUpstream
+          ? async () => {
+              if (remoteConnWrapper.generation !== 直连世代 || remoteConnWrapper.socket !== initialSocket)
+                return;
+              await connecttoPry();
+            }
+          : null,
+      );
       if (仅建立连接) return initialSocket;
     } catch (err) {
       log(`[TCP转发] 直连 ${host}:${portNum} 失败: ${err.message}`);
@@ -384,7 +382,7 @@ async function forwardTcp(
         closeSocketQuietly(ws);
         throw err;
       }
-      if (ws.readyState !== WebSocket.OPEN) throw err;
+      if (!hasUpstream || ws.readyState !== WebSocket.OPEN) throw err;
       await connecttoPry();
       if (仅建立连接) return remoteConnWrapper.socket;
     }

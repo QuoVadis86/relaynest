@@ -13,7 +13,7 @@ const 下行Grain包字节 = 32 * 1024,
   下行Grain低水位字节 = Math.max(4096, 下行Grain尾部阈值 * 12),
   下行Grain最大等待轮次 = 4;
 
-const upstream = Object.freeze({ proxyKey: 'PROXYIP', owner: 'cmliu', fallback: '090227' });
+const upstream = Object.freeze({ proxyKey: 'PROXYIP', owner: 'cmliu' });
 const 汇聚订阅_UA = 'v2rayN/edge' + 'tunnel (https://github.com/' + upstream.owner + '/edge' + 'tunnel)';
 
 export {

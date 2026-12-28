@@ -1,7 +1,0 @@
-listen: ":443"
-tls:
-  cert: /etc/hysteria/fullchain.pem
-  key: /etc/hysteria/privkey.pem
-auth:
-  type: password
-  password: "" # Set a random secret equal to HY2_PASSWORD before starting.

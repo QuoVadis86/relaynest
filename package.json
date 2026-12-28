@@ -6,7 +6,6 @@
     "test": "node --test tests/*.test.js",
     "build": "node scripts/build.mjs",
     "check": "prettier --check src web scripts tests _worker.js && npm test",
-    "test:hy2": "python tests/hy2_loopback.py",
     "format": "prettier --write src web scripts tests _worker.js",
     "pretest": "npm run build",
     "test:web": "npm run build && node tests/browser.mjs",

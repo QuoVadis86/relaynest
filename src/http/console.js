@@ -21,7 +21,7 @@ export function consoleAsset(path) {
 }
 
 export function consolePage(view, status = 200) {
-  const title = { admin: '控制台', login: '管理员登录', noKV: '存储配置', noADMIN: '服务配置' }[view];
+  const title = { admin: '控制台', login: '管理员登录', noADMIN: '服务配置' }[view];
   return new Response(
     `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">

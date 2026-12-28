@@ -13,10 +13,8 @@ const preview = new Miniflare({
     ADMIN,
     HOST: 'edge.example.org',
     PROFILE_TOKEN: crypto.randomUUID(),
-    HY2_HOST: 'hy.example.org',
-    HY2_PASSWORD: crypto.randomUUID(),
   },
-  kvNamespaces: ['KV'],
+  kvNamespaces: process.env.PREVIEW_KV === '1' ? ['KV'] : [],
   cf: { colo: 'DEV', asn: 64500, country: 'Local' },
   outboundService: () => new Response('External fetch is disabled in preview', { status: 503 }),
 });

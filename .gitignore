@@ -40,4 +40,4 @@ log/
 .dev.vars
 .dev.vars.*
 
-deploy/hy2/private/
+deploy/*/private/

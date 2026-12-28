@@ -1,34 +1,12 @@
-import { detectCarrier } from '../core/carrier.js';
 // Adapted from cmliu/edgetunnel on 2026-12-28. See LICENSE and README.upstream.md.
-import { upstream, 汇聚订阅_UA, EDT_版本号 } from '../core/constants.js';
+import { 汇聚订阅_UA, EDT_版本号 } from '../core/constants.js';
 import { 整理成数组 } from '../core/encoding.js';
 
 async function 生成随机IP(request, count = 16, 指定端口 = -1) {
-  const url = new URL(request.url);
-  const 查询参数运营商 = String(url.searchParams.get('cnIspCode') || '').toLowerCase();
-  const 运营商文件标识 = ['ct', 'cu', 'cmcc', 'cf'].includes(查询参数运营商)
-    ? 查询参数运营商
-    : detectCarrier(request);
-  const 运营商名称映射 = {
-    cmcc: 'CF移动优选',
-    cu: 'CF联通优选',
-    ct: 'CF电信优选',
-    cf: 'CF官方优选',
-  };
-  const cidr_url =
-    运营商文件标识 === 'cf'
-      ? `https://raw.githubusercontent.com/${upstream.owner}/${upstream.owner}/main/CF-CIDR.txt`
-      : `https://raw.githubusercontent.com/${upstream.owner}/${upstream.owner}/main/CF-CIDR/${运营商文件标识}.txt`;
-  const cfname = 运营商名称映射[运营商文件标识] || 'CF官方优选';
+  // Sample locally from the original built-in Cloudflare range. No remote IP feed is required.
+  const cidrList = ['104.16.0.0/13'];
+  const cfname = 'CF入口';
   const cfport = [443, 2053, 2083, 2087, 2096, 8443];
-  let cidrList = [];
-  try {
-    const res = await fetch(cidr_url);
-    cidrList = res.ok ? await 整理成数组(await res.text()) : ['104.16.0.0/13'];
-  } catch {
-    cidrList = ['104.16.0.0/13'];
-  }
-
   const generateRandomIPFromCIDR = (cidr) => {
     const [baseIP, prefixLength] = cidr.split('/'),
       prefix = parseInt(prefixLength),

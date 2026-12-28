@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { parseVlessRequest } from '../src/protocols/vless.js';
 import { parseTrojanRequest } from '../src/protocols/trojan.js';
 import { dialOptions } from '../src/core/options.js';
-import { profileLinks } from '../src/subscriptions/profiles.js';
+import { profileLink } from '../src/subscriptions/profiles.js';
 
 const uuid = '12345678-1234-4321-8123-123456789abc';
 const prefix = Buffer.concat([Buffer.of(0), Buffer.from(uuid.replaceAll('-', ''), 'hex')]);
@@ -56,12 +56,10 @@ test('dial settings are isolated per request', async () => {
   assert.equal(next.预加载竞速拨号, false);
   assert.equal(next.localProbe, false);
 });
-test('VLESS works by itself and HY2 rejects partial settings', () => {
-  const links = (env) => profileLinks(env, 'edge.example.org', uuid);
-  assert.equal(links({}).length, 1);
-  assert.throws(() => links({ HY2_HOST: 'hy.example.org' }));
-  const env = { HY2_HOST: 'hy.example.org', HY2_PASSWORD: 'secret' };
-  for (const port of ['0', '65536', 'NaN', '443?x']) assert.throws(() => links({ ...env, HY2_PORT: port }));
-  assert.throws(() => links({ ...env, HY2_HOST: 'other.example/#' }));
-  assert.equal(new URL(links({ ...env, HY2_PORT: '4443' })[1]).port, '4443');
+test('the Worker generates a single local VLESS link and validates hostnames', () => {
+  const url = new URL(profileLink('edge.example.org', uuid));
+  assert.equal(url.protocol, 'vless:');
+  assert.equal(url.port, '443');
+  assert.equal(url.hostname, url.searchParams.get('sni'));
+  assert.throws(() => profileLink('other.example/#', uuid));
 });

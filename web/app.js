@@ -2,6 +2,7 @@ import { $, app, view, brand, icon, draw, notify } from './ui.js';
 import { landing } from './login.js';
 import { pages, labels } from './pages.js';
 import { api, submit, copy } from './api.js';
+const optionalPages = ['settings', 'addresses', 'logs', 'integrations'];
 let cfg,
   status,
   logs = [],
@@ -67,6 +68,8 @@ async function load() {
   try {
     const data = await Promise.all([api('config.json'), api('status.json'), api('log.json')]);
     [cfg, status, logs] = data;
+    for (const id of optionalPages) $('#go-' + id).hidden = !status.hasKV;
+    $('nav small:nth-of-type(2)').hidden = !status.hasKV;
     logs = logs.slice().sort((a, b) => b.TIME - a.TIME);
     $('#sync').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
     render();
@@ -87,7 +90,11 @@ function showSource() {
 }
 function render() {
   dirty = false;
-  const id = Object.hasOwn(nav, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+  const requested = location.hash.slice(1);
+  const id =
+    Object.hasOwn(nav, requested) && (status.hasKV || !optionalPages.includes(requested))
+      ? requested
+      : 'overview';
   const name = nav[id][1];
   $('#crumb').textContent = name;
   document.title = name + ' · RelayNest';
