@@ -12,7 +12,8 @@ import { TlsClient } from '../net/tls.js';
 import { concatChunks } from '../core/bytes.js';
 import { loadConfig } from '../config/load.js';
 import { 请求日志记录 } from './audit.js';
-import { Pages静态页面 } from '../core/constants.js';
+import { consolePage } from '../http/console.js';
+import { profileLinks } from '../subscriptions/profiles.js';
 
 async function handleAdmin({
   request,
@@ -38,6 +39,34 @@ async function handleAdmin({
   // 没有cookie或cookie错误，跳转到/login页面
   if (!authCookie || authCookie !== (await MD5MD5(UA + 加密秘钥 + 管理员密码)))
     return new Response('重定向中...', { status: 302, headers: { Location: '/login' } });
+  if (访问路径 === 'admin/status.json' || 访问路径 === 'admin/profile-url') {
+    let available = false;
+    let hy2 = 'off';
+    try {
+      const links = profileLinks(env, host, userID);
+      hy2 = links.length === 2 ? 'ready' : 'off';
+      available = Boolean(env.ADMIN && env.PROFILE_TOKEN?.length >= 32);
+    } catch {
+      hy2 = 'invalid';
+    }
+    if (访问路径 === 'admin/profile-url') {
+      if (!available || request.method !== 'POST' || request.headers.get('X-Console') !== '1')
+        return new Response(null, { status: 403 });
+      const link = new URL('/profiles', url.origin);
+      link.searchParams.set('token', env.PROFILE_TOKEN);
+      return Response.json({ url: link.href });
+    }
+    return Response.json({
+      available,
+      hy2,
+      endpoint: env.HY2_HOST || '',
+      port: env.HY2_PORT || 443,
+      colo: request.cf?.colo || '',
+      logging: !['1', 'true'].includes(env.OFF_LOG),
+      pathLocked: Boolean(env.PATH),
+    });
+  }
+  if (访问路径 === 'admin/addresses') return Response.json({ text: (await env.KV.get('ADD.txt')) || '' });
   if (访问路径 === 'admin/log.json') {
     // 读取日志内容
     const 读取日志内容 = (await env.KV.get('log.json')) || '[]';
@@ -230,6 +259,7 @@ async function handleAdmin({
   let config_JSON = await loadConfig(env, host, userID, options.SOCKS5白名单, UA);
 
   if (访问路径 === 'admin/init') {
+    if (request.method !== 'POST') return new Response(null, { status: 405 });
     // 重置配置为默认值
     try {
       config_JSON = await loadConfig(env, host, userID, options.SOCKS5白名单, UA, true);
@@ -388,7 +418,7 @@ async function handleAdmin({
   }
 
   ctx.waitUntil(请求日志记录(env, request, 访问IP, 'Admin_Login', config_JSON));
-  return fetch(Pages静态页面 + '/admin' + url.search);
+  return consolePage('admin');
 }
 
 export { handleAdmin };

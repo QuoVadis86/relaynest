@@ -1,8 +1,7 @@
 // Adapted from cmliu/edgetunnel on 2026-12-28. See LICENSE and README.upstream.md.
 
 const Version = '2026-12-15 15:09:14';
-const Pages静态页面 = 'https://edt-pages.github.io',
-  EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
+const EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
 
 const WS早期数据最大字节 = 8 * 1024,
   WS早期数据最大头长度 = Math.ceil((WS早期数据最大字节 * 4) / 3) + 4;
@@ -30,5 +29,4 @@ export {
   下行Grain低水位字节,
   汇聚订阅_UA,
   EDT_版本号,
-  Pages静态页面,
 };

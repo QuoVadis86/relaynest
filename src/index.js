@@ -1,10 +1,11 @@
+import { consoleAsset, consolePage } from './http/console.js';
 import { resolveIdentity } from './config/identity.js';
 import { serveProfiles } from './subscriptions/profiles.js';
 // Adapted from cmliu/edgetunnel on 2026-12-28. See LICENSE and README.upstream.md.
 import { MD5MD5, 整理成数组 } from './core/encoding.js';
 import { setDebug, log } from './core/log.js';
 import { dialOptions } from './core/options.js';
-import { upstream, EDT_版本号, Pages静态页面 } from './core/constants.js';
+import { upstream, EDT_版本号 } from './core/constants.js';
 import { 获取本机标识 } from './transports/identity.js';
 import { handleTelegram } from './integrations/telegram.js';
 import { parseRouting } from './outbound/routing.js';
@@ -25,6 +26,7 @@ export default {
       请求URL文本 = 请求URL主体部分.replace(/%3f/i, '?') + 请求URL锚点部分;
     }
     const url = new URL(请求URL文本);
+    if (url.pathname.startsWith('/ui/')) return consoleAsset(url.pathname);
     const UA = request.headers.get('User-Agent') || 'null';
     const upgradeHeader = (request.headers.get('Upgrade') || '').toLowerCase(),
       contentType = (request.headers.get('content-type') || '').toLowerCase();
@@ -88,14 +90,7 @@ export default {
     } else {
       if (url.protocol === 'http:')
         return Response.redirect(url.href.replace(`http://${url.hostname}`, `https://${url.hostname}`), 301);
-      if (!管理员密码)
-        return fetch(Pages静态页面 + '/noADMIN').then((r) => {
-          const headers = new Headers(r.headers);
-          headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-          headers.set('Pragma', 'no-cache');
-          headers.set('Expires', '0');
-          return new Response(r.body, { status: 404, statusText: r.statusText, headers });
-        });
+      if (!管理员密码) return consolePage('noADMIN', 404);
       if (env.KV && typeof env.KV.get === 'function') {
         const 区分大小写访问路径 = url.pathname.slice(1);
         if (
@@ -137,10 +132,17 @@ export default {
               return 响应;
             }
           }
-          return fetch(Pages静态页面 + '/login');
+          if (request.method === 'POST') return Response.json({ error: '密码不正确' }, { status: 401 });
+          return consolePage('login');
         } else if (访问路径 === 'admin' || 访问路径.startsWith('admin/')) {
           //验证cookie后响应管理页面
-          return handleAdmin({
+          if (
+            request.method === 'POST' &&
+            request.headers.has('Origin') &&
+            request.headers.get('Origin') !== url.origin
+          )
+            return new Response(null, { status: 403 });
+          const result = await handleAdmin({
             request,
             UA,
             加密秘钥,
@@ -156,6 +158,8 @@ export default {
             ctx,
             访问IP,
           });
+          result.headers.set('Cache-Control', 'private, no-store');
+          return result;
         } else if (访问路径 === 'logout' || uuidRegex.test(访问路径)) {
           //清除cookie并跳转到登录页面
           const 响应 = new Response('重定向中...', { status: 302, headers: { Location: '/login' } });
@@ -175,7 +179,7 @@ export default {
             访问IP,
             本机标识头,
           });
-          if (response) return response;
+          return response ?? new Response(null, { status: 404 });
         } else if (访问路径 === 'locations') {
           //反代locations列表
           const cookies = request.headers.get('Cookie') || '';
@@ -194,16 +198,12 @@ export default {
             status: 200,
             headers: { 'Content-Type': 'text/plain; charset=UTF-8' },
           });
-      } else if (!envUUID)
-        return fetch(Pages静态页面 + '/noKV').then((r) => {
-          const headers = new Headers(r.headers);
-          headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-          headers.set('Pragma', 'no-cache');
-          headers.set('Expires', '0');
-          return new Response(r.body, { status: 404, statusText: r.statusText, headers });
-        });
+      } else if (!envUUID || ['admin', 'login', ''].includes(访问路径) || 访问路径.startsWith('admin/'))
+        return consolePage('noKV', 404);
     }
 
+    if (!env.URL && url.pathname === '/')
+      return new Response(null, { status: 302, headers: { Location: '/login' } });
     return fallback({ env, request, UA, url });
   },
 };

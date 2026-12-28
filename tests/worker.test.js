@@ -106,3 +106,35 @@ test('VLESS WebSocket forwards a request to an actual loopback TCP server', { ti
   const bytes = await received;
   assert.deepEqual(bytes, Buffer.concat([Buffer.of(0, 0), Buffer.from('echo:ping')]));
 });
+
+test('console only reveals the private URL on an authorized explicit request', async (t) => {
+  const mf = worker(t);
+  const get = (path, init = {}) => mf.dispatchFetch(origin + path, { redirect: 'manual', ...init });
+  for (const path of ['/login', '/ui/styles.css', '/ui/app.js']) {
+    const r = await get(path);
+    assert.equal(r.status, 200);
+    const body = await r.text();
+    assert.ok(!body.includes('edt-pages.github.io') && !body.includes(token));
+  }
+  const login = await get('/login', {
+    method: 'POST',
+    body: new URLSearchParams({ password: bindings.ADMIN }).toString(),
+  });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const status = await get('/admin/status.json', { headers: { cookie } });
+  assert.match(status.headers.get('cache-control'), /no-store/);
+  const info = await status.text();
+  assert.equal(JSON.parse(info).hy2, 'ready');
+  assert.ok(!info.includes(token) && !info.includes(bindings.HY2_PASSWORD));
+  const path = '/admin/profile-url';
+  assert.equal((await get(path, { method: 'POST' })).status, 302);
+  assert.equal((await get(path, { method: 'POST', headers: { cookie } })).status, 403);
+  const headers = { cookie, 'X-Console': '1' };
+  assert.equal(
+    (await get(path, { method: 'POST', headers: { ...headers, Origin: 'https://invalid.example' } })).status,
+    403,
+  );
+  const result = await get(path, { method: 'POST', headers });
+  assert.equal((await result.json()).url, origin + '/profiles?token=' + token);
+});

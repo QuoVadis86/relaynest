@@ -24,6 +24,8 @@ async function fallback({ env, request, UA, url }) {
   try {
     const 反代URL = new URL(伪装页URL),
       新请求头 = new Headers(request.headers);
+    新请求头.delete('Cookie');
+    新请求头.delete('Authorization');
     新请求头.set('Host', 反代URL.host);
     新请求头.set('Referer', 反代URL.origin);
     新请求头.set('Origin', 反代URL.origin);
